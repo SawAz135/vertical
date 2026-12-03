@@ -95,7 +95,11 @@ class Game {
     };
     this.field.onPurple = () => {
       this.stats.purple = (this.stats.purple || 0) + 1;
-      this.ui.toast(`🟣 Vitelotte violette trouvée en creusant ! (${VARIETIES[4].price} ₣ au bocal)`, 'gold'); audio.coin(this.player.pos, true);
+      // the black hole swallows dozens per second: group them into one toast every 2.5 s
+      const now = performance.now(); this._pq = (this._pq || 0) + 1;
+      if (now - (this._pt || 0) < 2500) return;
+      const n = this._pq; this._pq = 0; this._pt = now;
+      this.ui.toast(n > 1 ? `🟣 ×${n} Vitelottes violettes avalées ! (${VARIETIES[4].price} ₣ pièce au bocal)` : `🟣 Vitelotte violette trouvée en creusant ! (${VARIETIES[4].price} ₣ au bocal)`, 'gold'); audio.coin(this.player.pos, true);
       if (this.stats.purple === 1) this.say('Une violette ! Elles dorment au fond du tas. Continue de creuser au même endroit, c’est là qu’elles se cachent.', 'point', true);
     };
     this.colliders = [...this.field.colliders, ...this.machine.colliders, ...this.shop.colliders];
@@ -115,7 +119,7 @@ class Game {
       const bs = this.bloom.setSize.bind(this.bloom);
       this.bloom.setSize = (w, h) => { const k = settings.q.bloomScale || 1; bs(Math.max(2, Math.round(w * k)), Math.max(2, Math.round(h * k))); };
     }
-    this.composer.addPass(this.bloom); this.composer.addPass(new OutputPass());
+    this.composer.addPass(this.bloom); this.composer.addPass(this.player.bh.pass); this.composer.addPass(new OutputPass());
     this.grade = new ShaderPass(GradeShader); this.composer.addPass(this.grade);
     this._applyQuality();
     settings.on('change', k => { if (k === 'quality') this._applyQuality(); });
@@ -134,6 +138,11 @@ class Game {
     const unlock = () => { audio.init(); audio.motor({ x: this.machine.drum.position.x, y: this.machine.drum.position.y, z: this.machine.drum.position.z }); };
     addEventListener('pointerdown', unlock); addEventListener('keydown', unlock);
     addEventListener('keydown', e => { if (e.key === 'Escape' && this.state === 'play' && !this.ui.shopOpen) this.pause(); });
+    // secret code 290925 (keyboard digits, numpad too) → the black hole
+    let codeBuf = '';
+    addEventListener('keydown', e => { if (!/^[0-9]$/.test(e.key)) return; codeBuf = (codeBuf + e.key).slice(-6); if (codeBuf === '290925') { codeBuf = ''; this.unlockBlackHole(); } });
+    // phones: 5 quick taps on the potato counter open a secret keypad
+    { let taps = 0, last = 0; document.querySelector('.left-n')?.closest('div')?.addEventListener('pointerdown', () => { const n = performance.now(); taps = n - last < 450 ? taps + 1 : 1; last = n; if (taps >= 5) { taps = 0; this._codePad(); } }); }
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this._save(); if (this.state === 'play') this.pause(); } });
     this.ui.hideLoading();
     this.toMenu();
@@ -486,6 +495,27 @@ class Game {
     audio.setListener(this.camera); audio.setMotor(this.machine.speed, Math.min(1, this.machine.queue / 20));
     if (this.state !== 'menu' && this.state !== 'loading') this.ui.updateHud(dt);
     this.autosave = (this.autosave || 0) + dt; if (this.autosave > 15 && this.state === 'play') { this.autosave = 0; this._save(); }
+  }
+  unlockBlackHole() {
+    if (this.state !== 'play' && this.state !== 'pause') return;
+    const first = !this.stats.blackhole; this.stats.blackhole = 1; this._save();
+    this.player.setTool('blackhole');
+    this.ui.banner(first ? 'CODE SECRET' : 'TROU NOIR', first ? '🕳️ TROU NOIR DÉBLOQUÉ' : 'DANS TES MAINS');
+    audio.ui('fanfare'); this.shake(0.4);
+    if (first) this.say('Qu’est-ce que… Un TROU NOIR ?! Range ça tout de suite… ou alors vide-le dans mon bac, hein.', 'point', true);
+  }
+  _codePad() {
+    if (document.querySelector('.code-pad')) return;
+    const pad = document.createElement('div'); pad.className = 'code-pad';
+    pad.innerHTML = '<div class="box">Code secret<div class="scr"></div><div class="keys">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, '✕', 0, '⌫'].map(k => `<button data-k="${k}">${k}</button>`).join('') + '</div></div>';
+    document.body.appendChild(pad); let v = ''; const scr = pad.querySelector('.scr');
+    pad.addEventListener('pointerdown', e => {
+      const b = e.target.closest('button'); if (!b) { if (e.target === pad) pad.remove(); return; }
+      e.preventDefault(); audio.ui('click'); const k = b.dataset.k;
+      if (k === '✕') { pad.remove(); return; }
+      v = k === '⌫' ? v.slice(0, -1) : (v + k).slice(0, 6); scr.textContent = v.replace(/./g, '•');
+      if (v.length === 6) { if (v === '290925') { pad.remove(); this.unlockBlackHole(); } else { scr.textContent = '✗'; audio.ui('deny'); v = ''; } }
+    });
   }
   _gerardAI() {
     const d = Math.hypot(this.player.pos.x - SHOP.x, this.player.pos.z - SHOP.z);

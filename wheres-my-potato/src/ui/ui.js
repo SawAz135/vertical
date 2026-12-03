@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { fmt as bhFmt } from '../player/blackhole.js';
 import { settings, QUALITY } from '../core/settings.js';
 import { audio } from '../audio/audio.js';
 import { ITEMS, pick, LINES } from '../world/shop.js';
@@ -76,10 +77,10 @@ export class UI {
     else if (this.moneyShown !== g.money) { this.moneyShown = g.money; h.money.textContent = Math.round(g.money).toLocaleString('fr-FR'); }
     this.gainT -= dt; if (this.gainT <= 0 && this.gainAcc > 0) { h.gain.textContent = `+${Math.round(this.gainAcc)} ₣`; h.gain.classList.remove('show'); void h.gain.offsetWidth; h.gain.classList.add('show'); h.money.classList.add('bump'); setTimeout(() => h.money.classList.remove('bump'), 120); this.gainAcc = 0; this.gainT = 0.5; }
     // carried count shown on the active tool only (no separate bar)
-    const T = p.tool, cap = T === 'bucket' ? p.bucketCap() : T === 'vacuum' ? p.gad.tankCap() : T === 'cannon' ? Math.max(1, p.carried()) : p.handCap();
-    const n = T === 'bucket' ? p.bucket.length : T === 'vacuum' ? p.tank.length : T === 'cannon' ? p.carried() : p.hands.length;
+    const T = p.tool, bhOn = T === 'blackhole', cap = bhOn ? Infinity : T === 'bucket' ? p.bucketCap() : T === 'vacuum' ? p.gad.tankCap() : T === 'cannon' ? Math.max(1, p.carried()) : p.handCap();
+    const n = bhOn ? p.bh.count : T === 'bucket' ? p.bucket.length : T === 'vacuum' ? p.tank.length : T === 'cannon' ? p.carried() : p.hands.length;
     let unlocked = 0;
-    h.tools.forEach(t => { const on = t.dataset.tool === p.tool, un = p.unlocked(t.dataset.tool); if (un) unlocked++; t.classList.toggle('on', on); t.classList.toggle('locked', !un); const b = t.querySelector('i'); const txt = on ? `${n}/${cap}` : ''; if (b.textContent !== txt) b.textContent = txt; t.classList.toggle('full', on && n >= cap && cap > 0); });
+    h.tools.forEach(t => { const on = t.dataset.tool === p.tool, un = p.unlocked(t.dataset.tool); if (un) unlocked++; t.classList.toggle('on', on); t.classList.toggle('locked', !un); const b = t.querySelector('i'); const txt = on ? (bhOn ? '∞ ' + bhFmt(p.bh.count) : `${n}/${cap}`) : ''; if (b.textContent !== txt) b.textContent = txt; t.classList.toggle('full', on && n >= cap && cap > 0); });
     h.toolsBox.classList.toggle('solo', unlocked <= 1);
     // prompt + crosshair
     if (p.prompt !== this._lastPrompt) { this._lastPrompt = p.prompt; h.prompt.textContent = p.prompt; h.prompt.classList.toggle('on', !!p.prompt); }

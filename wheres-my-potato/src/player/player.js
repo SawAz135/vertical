@@ -9,6 +9,7 @@ import { SHOP, makeBucket } from '../world/shop.js';
 import { Hand, POSES, skinMaterial, gloveMaterial } from '../actors/handmesh.js';
 import { audio } from '../audio/audio.js';
 import { Gadgets } from './gadgets.js';
+import { BlackHole, fmt } from './blackhole.js';
 
 // =====================================================================================
 // FIRST-PERSON PLAYER
@@ -18,7 +19,7 @@ import { Gadgets } from './gadgets.js';
 // Viewmodel: two arms solved with 2-bone IK toward animated hand targets, gloves,
 // and the bucket hanging from the right hand; carried potatoes sit in the hands/bucket.
 // =====================================================================================
-const TOOLS = ['hands', 'bucket', 'vacuum', 'cannon'];
+const TOOLS = ['hands', 'bucket', 'vacuum', 'cannon', 'blackhole'];
 const EYE = 1.66, EYE_C = 1.12, R = 0.3, VM_BUCKET = 0.6;
 const _BINC = new THREE.Vector3(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _ray = new THREE.Ray();
 
@@ -34,13 +35,13 @@ export class Player {
     this.prompt = ''; this.aim = new THREE.Vector3(); this.aimOK = false; this.hoverId = -1;
     this.enabled = false;
     this._viewmodel();
-    this.tank = []; this.gad = new Gadgets(this);
+    this.tank = []; this.gad = new Gadgets(this); this.bh = new BlackHole(this);
   }
   get up() { return this.g.up; }
   handCap() { return this.g.val('gloves', 'cap'); }
   bucketCap() { return this.g.val('bucket', 'cap'); }
   carried() { return this.hands.length + this.bucket.length + this.tank.length; }
-  unlocked(t) { return t === 'hands' || this.g.level(t) > 0; }
+  unlocked(t) { return t === 'hands' || (t === 'blackhole' ? !!this.g.stats.blackhole : this.g.level(t) > 0); }
 
   // ---------------- viewmodel ----------------
   _viewmodel() {
@@ -90,6 +91,7 @@ export class Player {
       if (input.pressed('tool2')) this.setTool('bucket');
       if (input.pressed('tool3')) this.setTool('vacuum');
       if (input.pressed('tool4')) this.setTool('cannon');
+      if (input.pressed('tool5') && this.unlocked('blackhole')) this.setTool('blackhole');
       const wh = input.consumeWheel(), dir = input.pressed('toolPrev') ? -1 : (input.pressed('toolNext') || wh) ? (wh < 0 ? -1 : 1) : 0;
       if (dir) { const T = TOOLS.filter(x => this.unlocked(x)); const k = T.indexOf(this.tool); this.setTool(T[(k + dir + T.length) % T.length]); }
     }
@@ -254,6 +256,12 @@ export class Player {
       if (usePressed) { g.openShop(); }
       g.field.field.showHover(-1); return;
     }
+    if (this.tool === 'blackhole') { // infinite capacity: swallow anywhere, pour at the bin
+      g.field.field.showHover(-1);
+      if (nearBin && this.bh.count > 0) { this.prompt = `🕳️ Vider le trou noir (${fmt(this.bh.count)})`; if (use) this.bh.pour(dt); }
+      else this.bh.suck(dt, use);
+      return;
+    }
     if (nearBin && this.carried() > 0) {
       this.prompt = `⬇️ Vider dans le bac (${this.carried()})`;
       if (use && this.dumpT <= 0) { this._dumpOne(); this.dumpT = this.tool === 'bucket' ? 0.035 : 0.09; this.anim.dump = 1; }
@@ -365,6 +373,7 @@ export class Player {
 
   _animateViewmodel(dt, t) {
     const A = this.anim; for (const k in A) A[k] = Math.max(0, A[k] - dt * (k === 'dump' ? 5 : 3.2));
+    this.bh.update(dt, this.tool === 'blackhole' && !this.book);
     const tier = this.tool === 'bucket' ? this.g.level('bucket') : 0;
     this._setBucketModel(tier);
     if (this.tool !== 'vacuum' && this.tool !== 'cannon') this.gad.animate(dt, this.tool, this.arms);
@@ -377,6 +386,8 @@ export class Player {
     const [L, Rt] = this.arms;
     if (this.tool === 'vacuum' || this.tool === 'cannon') {
       this.gad.animate(dt, this.tool, this.arms, sw, swY, lagX, lagY, swap);
+    } else if (this.tool === 'blackhole') {
+      this.bh.animate(dt, this.arms, sw, swY, lagX, lagY, swap);
     } else if (this.tool === 'bucket' && this.bucketObj) {
       const scoop = Math.sin(A.scoop * Math.PI), dump = Math.sin(A.dump * Math.PI);
       const big = this.bucketTier >= 3;
@@ -403,9 +414,10 @@ export class Player {
     for (const a of this.arms) {
       this._solveArm(a);
       // palms up when carrying, otherwise relaxed
-      const cup = this.tool === 'hands' && this.hands.length > 0;
+      const cup = (this.tool === 'hands' && this.hands.length > 0) || this.tool === 'blackhole';
       a.hand.rotation.set(cup ? 0.15 : -0.6, a.side * (cup ? -0.25 : 0.2), a.side * (cup ? 0.35 : 0.1));
       if (this.tool === 'bucket' && a === Rt) a.hand.rotation.set(0.1, 0, Math.PI / 2 * a.side);
+      if (this.tool === 'blackhole') a.hand.rotation.set(0.35, a.side * -0.9, a.side * 1.1); // palms cradling the sphere
       if (this.tool === 'vacuum' || this.tool === 'cannon') a.hand.rotation.set(a === Rt ? 0.5 : -0.2, 0, a.side * (a === Rt ? 1.4 : 0.4));
       // fingers: cup when carrying, grip on handles, open while reaching, relaxed otherwise
       const pose = this.tool === 'vacuum' || this.tool === 'cannon' || (this.tool === 'bucket' && (a === Rt || this.bucketTier >= 3)) ? POSES.grip
