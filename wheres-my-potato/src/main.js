@@ -53,9 +53,11 @@ class Game {
     const q = settings.q;
     // ---- renderer ----
     const canvas = document.getElementById('game');
-    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: q.antialias, powerPreference: 'high-performance', stencil: false });
+    // no MSAA on the canvas: the scene is drawn into the composer's targets, which carry the MSAA
+    // (a multisampled canvas only cost memory and bandwidth here, without smoothing anything)
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
     r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.12;
-    r.shadowMap.enabled = q.shadows; r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.shadowMap.enabled = q.shadows; r.shadowMap.type = q.shadowSoft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     setAniso(r);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(settings.v.fov, innerWidth / innerHeight, 0.05, 900); this.scene.add(this.camera);
@@ -72,7 +74,7 @@ class Game {
     this.ui.progress(0.08, 'Peinture des textures…'); await tick();
     this.M = createMaterials(isTouch() ? 256 : 512);
     this.ui.progress(0.2, 'Formation des dunes de patates…'); await tick();
-    this.field = new FieldWorld(this.scene, this.M, q);
+    this.field = new FieldWorld(this.scene, this.M, q); this.field.camera = this.camera;
     this.ui.progress(0.55, 'Montage du convoyeur et du bocal…'); await tick();
     this.fx = new FX(this.scene, ground);
     const world = { ground: (x, z) => ground(x, z), boxes: [], jar: JAR, inBin: (x, y, z) => this.machine.inBin(x, y, z) };
@@ -106,9 +108,13 @@ class Game {
     this.dyn.onRestore = i => { const j = this.dyn.fieldId[i], d = this.dyn.db; this.field.restore(j, d.px[i], d.py[i] - d.radius(i) * 0.35, d.pz[i], d.quat(i, new THREE.Quaternion())); this.dyn.free(i); };
     this.player.vm.visible = false;
     // ---- post-processing ----
-    this.composer = new EffectComposer(r);
+    this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: q.antialias ? 4 : 0 }));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.42, 0.6, 0.82);
+    { // the glow is soft by nature: render its blur chain at a fraction of the screen resolution
+      const bs = this.bloom.setSize.bind(this.bloom);
+      this.bloom.setSize = (w, h) => { const k = settings.q.bloomScale || 1; bs(Math.max(2, Math.round(w * k)), Math.max(2, Math.round(h * k))); };
+    }
     this.composer.addPass(this.bloom); this.composer.addPass(new OutputPass());
     this.grade = new ShaderPass(GradeShader); this.composer.addPass(this.grade);
     this._applyQuality();
@@ -149,6 +155,9 @@ class Game {
   _applyQuality() {
     const q = settings.q; this.bloom.enabled = q.bloom;
     this.renderer.shadowMap.enabled = q.shadows; this.field.sun.castShadow = q.shadows;
+    this.renderer.shadowMap.type = q.shadowSoft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    const ms = q.antialias ? 4 : 0;
+    for (const rt of [this.composer.renderTarget1, this.composer.renderTarget2]) if (rt.samples !== ms) { rt.samples = ms; rt.dispose(); }
     if (this.field.sun.shadow.mapSize.x !== q.shadowMap) { this.field.sun.shadow.mapSize.set(q.shadowMap, q.shadowMap); this.field.sun.shadow.map?.dispose(); this.field.sun.shadow.map = null; }
     this.field.q = Object.assign({}, this.field.q, { potatoRadius: q.potatoRadius, nearLod: q.nearLod, shadows: q.shadows });
     this.field.carpet?.setQuality(q);
@@ -438,7 +447,14 @@ class Game {
     this.grade.uniforms.uTime.value = this.t % 100;
     if (this.ctxLost) return;
     if (this.bookSnapIn > 0 && --this.bookSnapIn === 0) this._bookSnap();
-    if (this.bookSharp) this._renderBook(); else this.composer.render();
+    if (this.bookSharp) this._renderBook();
+    else {
+      // shadows: phones refresh the shadow map every other frame (the sun barely moves; the
+      // light matrices are only updated with the map, so it always stays consistent)
+      const every = settings.q.shadowEvery || 1, sm = this.renderer.shadowMap;
+      sm.autoUpdate = every <= 1; if (every > 1) sm.needsUpdate = (this.frameN = (this.frameN || 0) + 1) % every === 0;
+      this.composer.render();
+    }
   }
   // advance the simulation by `sec` seconds at 60 Hz without rendering (automated tests)
   step(sec) { for (let k = 0; k < Math.round(sec * 60); k++) this._update(1 / 60); }
@@ -478,9 +494,17 @@ class Game {
   }
   _adaptive(dt) {
     if (!settings.v.adaptiveResolution) { if (this.renderScale !== 1) { this.renderScale = 1; this._resize(); } return; }
-    if (dt > 1 / 40) { this.slow += dt; this.fast = 0; } else if (dt < 1 / 57) { this.fast += dt; this.slow = Math.max(0, this.slow - dt); }
-    if (this.slow > 1.2 && this.renderScale > 0.55) { this.renderScale = Math.max(0.55, this.renderScale - 0.1); this.slow = 0; this._resize(); }
-    if (this.fast > 5 && this.renderScale < 1) { this.renderScale = Math.min(1, this.renderScale + 0.05); this.fast = 0; this._resize(); }
+    // react within ~half a second to a sustained drop below 50 fps, climb back slowly
+    if (dt > 1 / 50) { this.slow += dt; this.fast = 0; } else if (dt < 1 / 57) { this.fast += dt; this.slow = Math.max(0, this.slow - dt * 0.5); }
+    if (this.slow > 0.5 && this.renderScale > 0.5) { this.renderScale = Math.max(0.5, this.renderScale - 0.08); this.slow = 0; this._resize(); }
+    // already at the lowest resolution and still slow for 3 s: one quality step down (lighter
+    // potato carpet, no shadows / glow on low) and back to full resolution
+    else if (this.slow > 3 && this.state === 'play') {
+      const order = ['ultra', 'high', 'medium', 'low'], k = order.indexOf(settings.v.quality);
+      this.slow = 0;
+      if (k >= 0 && k < order.length - 1) { settings.set('quality', order[k + 1]); this.renderScale = 0.8; this._resize(); this.ui?.toast('⚙️ Qualité ajustée pour rester fluide'); }
+    }
+    if (this.fast > 4 && this.renderScale < 1) { this.renderScale = Math.min(1, this.renderScale + 0.04); this.fast = 0; this._resize(); }
   }
 }
 

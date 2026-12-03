@@ -2,14 +2,23 @@ import { storage, Emitter, isTouch } from './util.js';
 
 // Quality presets (applied in main.js / field.js). Field potato count scales with quality.
 export const QUALITY = {
-  low:    { carpet: 104, carpet2: 1, pixelRatio: 1.0, shadows: false, shadowMap: 1024, bloom: false, potatoRadius: 22, nearLod: 7,  field: 30000, grass: 1500, jarMax: 6500, antialias: false },
-  medium: { carpet: 136, carpet2: 2, pixelRatio: 1.5, shadows: true,  shadowMap: 1024, bloom: true,  potatoRadius: 32, nearLod: 10, field: 50000, grass: 3500, jarMax: 8000, antialias: true },
-  high:   { carpet: 210, carpet2: 4, pixelRatio: 1.5, shadows: true,  shadowMap: 2048, bloom: true,  potatoRadius: 45, nearLod: 14, field: 80000, grass: 7000, jarMax: 9000, antialias: true },
-  ultra:  { carpet: 270, carpet2: 6, pixelRatio: 2.0, shadows: true,  shadowMap: 4096, bloom: true,  potatoRadius: 70, nearLod: 20, field: 120000, grass: 12000, jarMax: 11000, antialias: true },
+  low:    { carpet: 104, carpet2: 1, pixelRatio: 1.0, shadows: false, shadowMap: 1024, bloom: false, potatoRadius: 22, nearLod: 4,  field: 30000, grass: 1500, jarMax: 6500, antialias: false, shadowEvery: 0, bloomScale: 0.5, shadowSoft: false },
+  medium: { carpet: 136, carpet2: 2, pixelRatio: 1.5, shadows: true,  shadowMap: 1024, bloom: true,  potatoRadius: 32, nearLod: 6,  field: 50000, grass: 3500, jarMax: 8000, antialias: true, shadowEvery: 2, bloomScale: 0.5, shadowSoft: false },
+  high:   { carpet: 210, carpet2: 4, pixelRatio: 1.5, shadows: true,  shadowMap: 2048, bloom: true,  potatoRadius: 45, nearLod: 9,  field: 80000, grass: 7000, jarMax: 9000, antialias: true, shadowEvery: 1, bloomScale: 0.75, shadowSoft: true },
+  ultra:  { carpet: 270, carpet2: 6, pixelRatio: 2.0, shadows: true,  shadowMap: 4096, bloom: true,  potatoRadius: 70, nearLod: 14, field: 120000, grass: 12000, jarMax: 11000, antialias: true, shadowEvery: 1, bloomScale: 1, shadowSoft: true },
 };
 
+// starting quality from the hardware: weak laptops (Chromebooks: few cores / little memory)
+// start low, phones medium, real computers high; the game also steps down by itself if slow
+function autoQuality() {
+  const cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 8;
+  const weak = cores <= 4 || mem <= 4 || /CrOS/.test(navigator.userAgent);
+  if (weak && !isTouch()) return 'low';
+  if (isTouch()) return weak && mem <= 3 ? 'low' : 'medium';
+  return cores >= 8 && mem >= 8 ? 'high' : 'medium';
+}
 const DEFAULTS = {
-  quality: isTouch() ? 'medium' : 'high',
+  quality: autoQuality(),
   adaptiveResolution: true,
   fov: 76, mouseSens: 1.0, padSens: 1.0, touchSens: 1.0, invertY: false,
   headBob: 0.7, cameraShake: 0.7, cameraSmoothing: 0.1, sprintToggle: false,

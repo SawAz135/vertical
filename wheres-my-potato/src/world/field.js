@@ -143,7 +143,7 @@ export class FieldWorld {
 
   // ---------------- the sea of potatoes (ground surface) ----------------
   _sea() {
-    const M = this.M, size = 700, seg = 260;
+    const M = this.M, size = 700, seg = 200;
     const g = new THREE.PlaneGeometry(size, size, seg, seg); g.rotateX(-Math.PI / 2);
     const p = g.attributes.position, uv = g.attributes.uv;
     // denser vertices near the centre: remap radially so the dunes stay smooth up close
@@ -239,7 +239,7 @@ export class FieldWorld {
     }
     digMap.update(dt);
     this.field.update(camPos, this.q, dt);
-    this.carpet.update(camPos);
+    this.carpet.update(camPos, this.camera);
   }
 }
 

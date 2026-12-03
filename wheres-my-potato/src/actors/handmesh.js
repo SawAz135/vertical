@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { settings } from '../core/settings.js';
 import { surfaceNets } from '../gfx/sculpt.js';
 
 // =====================================================================================
@@ -96,7 +97,7 @@ let CACHE = null;
 function buildBase() {
   if (CACHE) return CACHE;
   const bones = restSkeleton(), sdf = makeSdf(bones);
-  const { pos, idx } = surfaceNets(sdf, new THREE.Vector3(-0.08, -0.04, -0.2), new THREE.Vector3(0.06, 0.035, 0.07), 0.0017);
+  const { pos, idx } = surfaceNets(sdf, new THREE.Vector3(-0.08, -0.04, -0.2), new THREE.Vector3(0.06, 0.035, 0.07), 0.0024); // ≈22k triangles: normals come from the SDF, so it stays smooth
   const n = pos.length / 3, nor = new Float32Array(n * 3), col = new Float32Array(n * 3), e = 0.0006;
   for (let v = 0; v < n; v++) {
     let x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2];
@@ -150,10 +151,15 @@ function buildBase() {
   return CACHE;
 }
 
+// the hands fill a big part of the screen: the sheen (velvety skin) lobe is kept on high / ultra
+// only, phones get the same tint with a plain standard material (much cheaper per pixel)
+const RICH = () => ['high', 'ultra'].includes(settings.v.quality);
 export function skinMaterial(color = 0xd99a78) {
-  return new THREE.MeshPhysicalMaterial({ color, roughness: 0.52, metalness: 0, vertexColors: true, sheen: 0.6, sheenColor: new THREE.Color(0xff8a6a), sheenRoughness: 0.55, clearcoat: 0.06, clearcoatRoughness: 0.6 });
+  if (!RICH()) return new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0, vertexColors: true, emissive: new THREE.Color(0x2a0c04), emissiveIntensity: 0.6 });
+  return new THREE.MeshPhysicalMaterial({ color, roughness: 0.52, metalness: 0, vertexColors: true, sheen: 0.6, sheenColor: new THREE.Color(0xff8a6a), sheenRoughness: 0.55 });
 }
 export function gloveMaterial() {
+  if (!RICH()) return new THREE.MeshStandardMaterial({ color: 0x8a5a2e, roughness: 0.82, metalness: 0 });
   return new THREE.MeshPhysicalMaterial({ color: 0x8a5a2e, roughness: 0.82, metalness: 0, sheen: 0.4, sheenColor: new THREE.Color(0xc89060), sheenRoughness: 0.8 });
 }
 

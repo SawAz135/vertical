@@ -117,9 +117,9 @@ function potatoGeo(detail) {
 // height field: baked once (near: fine grid, far: coarse grid up to the mountains)
 // ------------------------------------------------------------------------------------
 function heightTex(fn, half, n) {
-  const data = new Uint16Array(n * n), step = (2 * half) / (n - 1);
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) data[j * n + i] = THREE.DataUtils.toHalfFloat(fn(-half + i * step, -half + j * step));
-  const t = new THREE.DataTexture(data, n, n, THREE.RedFormat, THREE.HalfFloatType);
+  const data = new Uint16Array(n * n), step = (2 * half) / (n - 1); let lo = 1e9, hi = -1e9;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const h = fn(-half + i * step, -half + j * step); lo = Math.min(lo, h); hi = Math.max(hi, h); data[j * n + i] = THREE.DataUtils.toHalfFloat(h); }
+  const t = new THREE.DataTexture(data, n, n, THREE.RedFormat, THREE.HalfFloatType); t.userData.range = [lo, hi];
   t.magFilter = t.minFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
   return t;
 }
@@ -127,15 +127,17 @@ function heightTex(fn, half, n) {
 const CARPET_GLSL = /* glsl */`
 ${DIG_GLSL}
 uniform vec3 uCam; uniform float uS, uSP, uN, uLvl, uLayers, uRmax, uD1, uL0;
+uniform vec3 uRect; // x, z: first cell of this strip, y: strip width in cells (only the visible part of the ring is drawn)
+uniform float uCnt; // cells in the strip (instances beyond it are the second, staggered layer)
 uniform sampler2D uHN, uHF; uniform vec3 uHNI, uHFI; // half extent, texel count
 uniform vec4 uJarC; // x, z, radius (no potatoes inside the jar plinth)
 float wmpHgtT(sampler2D t, vec3 I, vec2 p){ vec2 uv = (p + I.x) / (2.0 * I.x); uv = (uv * (I.y - 1.0) + 0.5) / I.y; return texture(t, uv).r; }
 float wmpHgt(vec2 p){ vec2 a = abs(p); return max(a.x, a.y) < uHNI.x - 1.0 ? wmpHgtT(uHN, uHNI, p) : wmpHgtT(uHF, uHFI, p); }
 bool wmpPlace(out vec3 P, out float S, out vec4 R, out float AO){
-  float id = float(gl_InstanceID), NN = uN * uN, layer = uL0;
-  if (id >= NN) { layer = 1.0; id -= NN; }
-  vec2 cc = floor(uCam.xz / uS);
-  vec2 cell = cc + vec2(mod(id, uN), floor(id / uN)) - uN * 0.5;
+  float id = float(gl_InstanceID), layer = uL0;
+  if (id >= uCnt) { layer = 1.0; id -= uCnt; }
+  float row = floor((id + 0.5) / uRect.y);
+  vec2 cell = uRect.xz + vec2(id - row * uRect.y, row);
   float k = layer * 3.0 + uLvl * 7.0;
   R = vec4(wmpH2(cell, k + 0.11), wmpH2(cell, k + 1.37), wmpH2(cell, k + 2.71), wmpH2(cell, k + 4.13));
   vec2 jit = vec2(wmpH2(cell, k + 5.9), wmpH2(cell, k + 6.7)) - 0.5;
@@ -162,36 +164,73 @@ bool wmpPlace(out vec3 P, out float S, out vec4 R, out float AO){
   return true;
 }`;
 
+// ---- view footprint: the camera frustum projected on the ground plane (convex polygon) ----
+const _hullIn = [];
+const FR_EDGES = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
+function cross2(o, a, b) { return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); }
+function hull(pts) { // monotone chain
+  pts.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  const lo = [], up = [];
+  for (const p of pts) { while (lo.length >= 2 && cross2(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (up.length >= 2 && cross2(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+  up.pop(); lo.pop(); return lo.concat(up);
+}
+// Sutherland–Hodgman clip of a convex polygon to an axis-aligned rectangle → its bounding box
+function clipBox(poly, x0, z0, x1, z1, out) {
+  let P = poly;
+  const edge = (P, inside, cut) => { const R = []; for (let i = 0; i < P.length; i++) { const a = P[i], b = P[(i + 1) % P.length], ia = inside(a), ib = inside(b); if (ia) R.push(a); if (ia !== ib) R.push(cut(a, b)); } return R; };
+  const lerpAt = (a, b, k, v) => { const t = (v - a[k]) / (b[k] - a[k]); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };
+  P = edge(P, p => p[0] >= x0, (a, b) => lerpAt(a, b, 0, x0)); if (!P.length) return false;
+  P = edge(P, p => p[0] <= x1, (a, b) => lerpAt(a, b, 0, x1)); if (!P.length) return false;
+  P = edge(P, p => p[1] >= z0, (a, b) => lerpAt(a, b, 1, z0)); if (!P.length) return false;
+  P = edge(P, p => p[1] <= z1, (a, b) => lerpAt(a, b, 1, z1)); if (!P.length) return false;
+  let ax = 1e9, az = 1e9, bx = -1e9, bz = -1e9;
+  for (const p of P) { ax = Math.min(ax, p[0]); bx = Math.max(bx, p[0]); az = Math.min(az, p[1]); bz = Math.max(bz, p[1]); }
+  out[0] = ax; out[1] = az; out[2] = bx; out[3] = bz; return true;
+}
+
 export class PotatoCarpet {
   constructor(scene, ground, q, jar) {
     const N = q.carpet || 220, levels = 7, S0 = 0.1;
+    this.N = N; this.q = q;
     this.near = heightTex(ground, 64, 513); this.far = heightTex(ground, 440, 881);
-    this.levels = [];
+    this.levels = []; this.strips = [];
+    // potatoes sit between the bottom of the deepest hole and the top of the highest mountain
+    this.slab = [Math.min(this.near.userData.range[0], this.far.userData.range[0]) - 1.6 - 1.5, Math.max(this.near.userData.range[1], this.far.userData.range[1]) + 4];
+    // Each ring is drawn as up to 4 strips around the hole the finer ring covers (level 0 and
+    // the layer underneath: one full square). Every frame each strip is cropped to the part
+    // the camera can actually see, so no vertex work is spent behind you or under finer rings.
+    const strip = (L, U0, key, hq, detail, layers, under) => {
+      const U = Object.assign({}, U0, { uRect: { value: new THREE.Vector3() }, uCnt: { value: 0 } });
+      const geo = potatoGeo(detail); geo.instanceCount = 0;
+      const mesh = new THREE.Mesh(geo, procMaterial(key, CARPET_GLSL, U, hq));
+      mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = false; mesh.matrixAutoUpdate = false; mesh.renderOrder = -1; mesh.visible = false;
+      scene.add(mesh);
+      const st = { L, U, mesh, layers, under }; this.strips.push(st); return st;
+    };
     for (let l = 0; l < levels; l++) {
-      const s = S0 * 2 ** l, layers = l === 0 ? 1 : l <= (q.carpet2 ?? 6) ? 2 : 1; // far rings: one layer is enough (phones)
+      const s = S0 * 2 ** l;
       const U = {
-        uCam: { value: new THREE.Vector3() }, uS: { value: s }, uSP: { value: s / 2 }, uN: { value: N }, uLvl: { value: l }, uLayers: { value: layers },
+        uCam: { value: new THREE.Vector3() }, uS: { value: s }, uSP: { value: s / 2 }, uN: { value: N }, uLvl: { value: l }, uLayers: { value: 1 },
         uRmax: { value: 430 }, uD1: { value: Math.max(7, N * 0.07) },
         uHN: { value: this.near }, uHF: { value: this.far }, uHNI: { value: new THREE.Vector3(64, 513, 0) }, uHFI: { value: new THREE.Vector3(440, 881, 0) },
         uJarC: { value: new THREE.Vector4(jar.x, jar.z, jar.r, 0) },
-        uDig: digMap.uniforms.uDig, uDigI: digMap.uniforms.uDigI,
+        uDig: digMap.uniforms.uDig, uDigI: digMap.uniforms.uDigI, uL0: { value: 0 },
       };
-      U.uL0 = { value: 0 };
-      const mat = procMaterial('carpet', CARPET_GLSL, U, l === 0);
-      const geo = potatoGeo(l === 0 ? 1 : 0); geo.instanceCount = N * N * layers;
-      const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = false;
-      mesh.matrixAutoUpdate = false; mesh.renderOrder = -1;
-      scene.add(mesh); this.levels.push({ mesh, U, l, layers });
-      if (l === 0) { // the layer underneath, staggered half a cell: fills every gap at your feet (light mesh, mostly hidden)
-        const U2 = Object.assign({}, U, { uL0: { value: 1 } });
-        const g2 = potatoGeo(0); g2.instanceCount = N * N;
-        const m2 = new THREE.Mesh(g2, procMaterial('carpet', CARPET_GLSL, U2, false)); m2.frustumCulled = false; m2.receiveShadow = true; m2.matrixAutoUpdate = false; m2.renderOrder = -1;
-        scene.add(m2); this.levels.push({ mesh: m2, U: U2, l: 0, layers: 1, under: true });
-      }
+      const L = { l, s, U, layers: 1, strips: [] };
+      this.levels.push(L);
+      if (l === 0) {
+        // detailed potatoes (finer mesh, eyes and speckles) only in the 6.4 m around you; the
+        // rest of the first ring uses the light mesh (a 10 cm potato is a few pixels there)
+        L.strips.push(strip(L, U, 'carpet', true, 1, 1, false));
+        for (let k = 0; k < 4; k++) L.strips.push(strip(L, U, 'carpet', false, 0, 1, false));
+        // the layer underneath, staggered half a cell: fills every gap at your feet (light mesh, mostly hidden)
+        L.strips.push(strip(L, Object.assign({}, U, { uL0: { value: 1 } }), 'carpet', false, 0, 1, true));
+      } else for (let k = 0; k < 4; k++) L.strips.push(strip(L, U, 'carpet', false, 0, 1, false));
     }
-    this.count = this.levels.reduce((s, l) => s + l.mesh.geometry.instanceCount, 0);
+    this.setQuality(q);
     // fine support floor over the diggable area: follows the holes (the coarse far floor is cut out there)
-    const fg = new THREE.PlaneGeometry(2 * DIG.HALF, 2 * DIG.HALF, 256, 256); fg.rotateX(-Math.PI / 2);
+    const fg = new THREE.PlaneGeometry(2 * DIG.HALF, 2 * DIG.HALF, 200, 200); fg.rotateX(-Math.PI / 2);
     const fm = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.42, 0.29, 0.13), roughness: 1 });
     const FU = { uHN: { value: this.near }, uHNI: { value: new THREE.Vector3(64, 513, 0) }, uDig: digMap.uniforms.uDig, uDigI: digMap.uniforms.uDigI };
     fm.onBeforeCompile = sh => {
@@ -206,14 +245,66 @@ vec3 objectNormal = normalize(vec3(fH(fp - vec2(e, 0.0)) - fH(fp + vec2(e, 0.0))
     };
     fm.customProgramCacheKey = () => 'wmp-digfloor';
     this.floor = new THREE.Mesh(fg, fm); this.floor.receiveShadow = true; this.floor.frustumCulled = false; this.floor.renderOrder = -2; scene.add(this.floor);
+    this.box = [0, 0, 0, 0];
   }
-  update(camPos) { for (const l of this.levels) l.U.uCam.value.copy(camPos); }
+  // the ground footprint of the view: the camera frustum intersected with the height slab the
+  // potatoes live in (bottom of the deepest hole → top of the highest mountain), projected on
+  // XZ. Exact for a convex volume: its vertices are the frustum corners inside the slab plus
+  // the frustum edges crossing the slab planes. Looking at your feet, this is a few metres.
+  _footprint(camera) {
+    camera.updateMatrixWorld();
+    const far = Math.min(camera.far, 440), ty = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), tx = ty * camera.aspect;
+    const C = this._corners || (this._corners = Array.from({ length: 8 }, () => new THREE.Vector3()));
+    let k = 0;
+    for (const d of [camera.near, far]) for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) C[k++].set(sx * tx * d, sy * ty * d, -d).applyMatrix4(camera.matrixWorld);
+    const y0 = this.slab[0], y1 = this.slab[1];
+    _hullIn.length = 0;
+    for (const c of C) if (c.y >= y0 && c.y <= y1) _hullIn.push([c.x, c.z]);
+    for (const [a, b] of FR_EDGES) {
+      const A = C[a], B = C[b];
+      for (const y of [y0, y1]) if ((A.y - y) * (B.y - y) < 0) { const t = (y - A.y) / (B.y - A.y); _hullIn.push([A.x + (B.x - A.x) * t, A.z + (B.z - A.z) * t]); }
+    }
+    if (_hullIn.length < 3) return _hullIn.length ? null : []; // degenerate: draw everything / nothing
+    return hull(_hullIn);
+  }
+  update(camPos, camera) {
+    const poly = camera ? this._footprint(camera) : null, N = this.N, h = N / 2, box = this.box;
+    for (const L of this.levels) {
+      L.U.uCam.value.copy(camPos);
+      const s = L.s, ccx = Math.floor(camPos.x / s), ccz = Math.floor(camPos.z / s);
+      const x0 = ccx - h, x1 = ccx + h, z0 = ccz - h, z1 = ccz + h; // [x0, x1) cells
+      let rects;
+      if (L.l === 0) {
+        const r = Math.min(h, 32), ix0 = ccx - r, ix1 = ccx + r, iz0 = ccz - r, iz1 = ccz + r;
+        rects = [[ix0, iz0, ix1, iz1], [x0, z0, x1, iz0], [x0, iz1, x1, z1], [x0, iz0, ix0, iz1], [ix1, iz0, x1, iz1], [x0, z0, x1, z1]];
+      }
+      else { // hole covered by the finer ring (shrunk by a cell: the shader decides at the seam)
+        const sp = s / 2, px = Math.floor(camPos.x / sp), pz = Math.floor(camPos.z / sp);
+        const hx0 = Math.ceil((px - h) / 2) + 1, hx1 = Math.floor((px + h) / 2) - 1, hz0 = Math.ceil((pz - h) / 2) + 1, hz1 = Math.floor((pz + h) / 2) - 1;
+        rects = [[x0, z0, x1, hz0], [x0, hz1, x1, z1], [x0, hz0, hx0, hz1], [hx1, hz0, x1, hz1]];
+      }
+      const m = s * 1.6 + 0.6; // potatoes sit up to a cell past their own cell (stagger, jitter, growth)
+      L.strips.forEach((st, k) => {
+        let [ax, az, bx, bz] = rects[k];
+        if (poly && poly.length === 0) bx = ax; // nothing of the slab in view
+        else if (poly && bx > ax && bz > az) {
+          if (!clipBox(poly, ax * s - m, az * s - m, bx * s + m, bz * s + m, box)) { bx = ax; }
+          else { ax = Math.max(ax, Math.floor((box[0] - m) / s)); bx = Math.min(bx, Math.ceil((box[2] + m) / s)); az = Math.max(az, Math.floor((box[1] - m) / s)); bz = Math.min(bz, Math.ceil((box[3] + m) / s)); }
+        }
+        const w = Math.max(0, bx - ax), d = Math.max(0, bz - az), cnt = w * d;
+        st.U.uRect.value.set(ax, w, az); st.U.uCnt.value = cnt;
+        st.mesh.geometry.instanceCount = cnt * st.layers; st.mesh.visible = cnt > 0;
+      });
+    }
+  }
+  get count() { return this.strips.reduce((s, st) => s + st.mesh.geometry.instanceCount, 0); }
   // live quality change: grid size and number of layers per ring (no buffers to rebuild)
   setQuality(q) {
-    const N = q.carpet || 220;
+    const N = q.carpet || 220; this.N = N; this.q = q;
     for (const L of this.levels) {
-      const layers = L.under ? 1 : L.l === 0 ? 1 : L.l <= (q.carpet2 ?? 6) ? 2 : 1;
-      L.U.uN.value = N; L.U.uD1.value = Math.max(7, N * 0.07); L.mesh.geometry.instanceCount = N * N * layers;
+      L.U.uN.value = N; L.U.uD1.value = Math.max(7, N * 0.07);
+      const layers = L.l === 0 ? 1 : L.l <= (q.carpet2 ?? 6) ? 2 : 1;
+      for (const st of L.strips) { st.layers = st.under ? 1 : layers; st.U.uN.value = N; st.U.uD1.value = L.U.uD1.value; }
     }
   }
 }
