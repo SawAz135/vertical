@@ -659,13 +659,16 @@ export class BeltSystem {
   }
 
   // ---------------- save / load ----------------
-  _saveSoon() { this.localEdit = performance.now(); clearTimeout(this._st); this._st = setTimeout(() => { this.serialize(); this.g._save(); this.g.coop?.onBeltLayout(this.g.stats.belts); }, 250); }
+  _saveSoon() { if (!this._st) this.layRev = (this.layRev || 0) + 1; clearTimeout(this._st); this._st = setTimeout(() => { this._st = null; this.serialize(); this.g._save(); this.g.coop?.onBeltLayout({ r: this.layRev, d: this.g.stats.belts }); }, 250); } // version bumped at once: older layouts arriving meanwhile can't undo the edit
   // ---------------- co-op ----------------
   makeItem(vi) { return newItem(vi); }
   // another player changed the conveyors: rebuild the same layout, keeping what was already riding on unchanged belts
-  applyRemote(data, fromSnap) {
-    if (!Array.isArray(data) || this.build.drag) return;
-    if (fromSnap && performance.now() - (this.localEdit || -1e9) < 4000) return; // my own edit is still on its way to the host
+  applyRemote(data, rev = 0) {
+    // layouts carry a version: an older one (a snapshot sent before my edit reached the host) is ignored
+    if (rev < (this.layRev || 0)) return;
+    if (this.build.drag) return;
+    this.layRev = rev;
+    if (!Array.isArray(data)) return;
     this.serialize(); const key = b => JSON.stringify([b.a, b.b, b.sn]);
     if (JSON.stringify(this.g.stats.belts) === JSON.stringify(data)) return;
     const keep = new Map(); for (const b of this.belts) if (!b.dying) keep.set(key({ a: [b.a.x, b.a.z, b.a.lv], b: [b.b.x, b.b.z, b.b.lv], sn: b.snap }), b.items);

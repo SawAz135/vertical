@@ -46,7 +46,7 @@ export class Coop {
     if (ok) { this.waitingSnap = true; setTimeout(() => net.send('hello', {}), 400); }
     return ok;
   }
-  async leave() { const wasGuest = this.guest; await net.leave(); for (const r of this.remotes.values()) r.f.dispose(); this.remotes.clear(); if (wasGuest) location.href = location.pathname; }
+  async leave() { clearInterval(this.bgT); this.bgT = null; const wasGuest = this.guest; await net.leave(); for (const r of this.remotes.values()) r.f.dispose(); this.remotes.clear(); if (wasGuest) location.href = location.pathname; }
   inviteLink() { return `${location.origin}${location.pathname}?room=${net.room}&net=${net.kind}`; }
 
   // ---------------- outgoing hooks (called by the game) ----------------
@@ -81,7 +81,7 @@ export class Coop {
       }
       return;
     }
-    if (t === 'blay') { this.applying = true; g.belts?.applyRemote(d); this.applying = false; return; }
+    if (t === 'blay') { this.applying = true; g.belts?.applyRemote(d.d, d.r); this.applying = false; return; }
     if (t === 'bit') { this._beltItems(d); return; }
     if (t === 'bsync') { if (!net.isHost && from === net.hostId) g.belts?.syncItems(d); return; }
     if (t === 'cine') { this._cine(d); return; }
@@ -121,11 +121,14 @@ export class Coop {
     run();
   }
   _snapshot(full) {
-    const g = this.g, db = g.field.db, taken = [];
-    for (let i = 0; i < db.n; i++) if (db.state[i] !== 0) taken.push(i);
+    const g = this.g, db = g.field.db;
+    // taken field potatoes as a compact bitset (base64): 1 bit per potato instead of a long id list
+    const bits = new Uint8Array((db.n + 7) >> 3); for (let i = 0; i < db.n; i++) if (db.state[i] !== 0) bits[i >> 3] |= 1 << (i & 7);
+    let bin = ''; for (let k = 0; k < bits.length; k += 8192) bin += String.fromCharCode.apply(null, bits.subarray(k, k + 8192));
+    const taken = btoa(bin);
     const snap = { money: Math.round(g.money * 10) / 10, levels: g.levels, jar: g.stats.jar, prestige: g.stats.prestige || 0, hour: +g.stats.hour.toFixed(2), over: g.overflowed, taken,
       story: g.stats.story || 0, picked: g.stats.picked || 0 };
-    if (g.belts) { g.belts.serialize(); snap.bl = g.stats.belts || []; }
+    if (g.belts) { g.belts.serialize(); snap.bl = g.stats.belts || []; snap.blr = g.belts.layRev || 0; }
     if (full) { const gens = []; for (let i = 0; i < db.n; i++) if (g.field.gen[i]) gens.push(i, g.field.gen[i]); snap.gens = gens; const deps = []; for (let i = 0; i < db.n; i++) if (g.field.depth[i]) deps.push(i, g.field.depth[i]); snap.deps = deps; snap.full = 1; }
     net.send('snap', snap);
   }
@@ -134,7 +137,7 @@ export class Coop {
     g.money = s.money; g.levels = s.levels || {}; g.stats.prestige = s.prestige; g.overflowed = s.over;
     if (s.picked > (g.stats.picked || 0)) g.stats.picked = s.picked;
     // conveyors: same belts and machines as the host
-    if (s.bl && g.belts) { this.applying = true; g.belts.applyRemote(s.bl, true); this.applying = false; }
+    if (s.bl && g.belts) { this.applying = true; g.belts.applyRemote(s.bl, s.blr || 0); this.applying = false; }
     // story: a guest who joins (or missed a beat) jumps silently to the host's chapter
     if (s.story != null && s.story > (g.stats.story || 0) && !g.story.cine.active) { g.stats.story = s.story; g.story.apply(); }
     if (Math.abs(g.stats.hour - s.hour) > 0.3) g.stats.hour = s.hour;
@@ -151,16 +154,27 @@ export class Coop {
     }
     if (s.jar > g.stats.jar) g.stats.jar = s.jar;
     // field reconciliation
-    const hostTaken = new Set(s.taken);
+    let list = s.taken;
+    if (typeof list === 'string') { const bin = atob(list); list = []; for (let k = 0; k < bin.length; k++) { const v = bin.charCodeAt(k); if (v) for (let b = 0; b < 8; b++) if (v & (1 << b)) list.push(k * 8 + b); } }
+    const hostTaken = new Set(list);
     this.applying = true;
-    for (const j of s.taken) if (j < db.n && db.state[j] === 0) F.take(j);
+    for (const j of list) if (j < db.n && db.state[j] === 0) F.take(j);
     for (const r of F.regrow) if (!hostTaken.has(r.i)) r.at = Math.min(r.at, F.time);
     this.applying = false;
     if (g.ui.shopOpen) g.ui.renderShop();
   }
 
   // ---------------- per frame ----------------
+  // Network timers run on the REAL clock and keep running (setInterval) when the tab is in the
+  // background or the frame rate collapses: a host who switches app keeps the session alive.
   update(dt) {
+    if (!net.active) return;
+    for (const [id, r] of this.remotes) { if (performance.now() - r.f.last > 8000) { r.f.dispose(); this.remotes.delete(id); continue; } r.f.update(dt); }
+    this._netTick();
+    if (!this.bgT) this.bgT = setInterval(() => { if (net.active && performance.now() - this.lastTick > 300) this._netTick(); }, 250);
+  }
+  _netTick() {
+    const now = performance.now(), dt = Math.min(1, (now - (this.lastTick || now)) / 1000); this.lastTick = now;
     if (!net.active) return;
     const g = this.g, p = g.player;
     this.sendT -= dt;
@@ -177,11 +191,10 @@ export class Coop {
       if (this.payN) { net.send('pay', { n: this.payN, v: Math.round(this.payV * 10) / 10, gold: this.payGold }); this.payN = 0; this.payV = 0; this.payGold = 0; }
     }
     if (net.isHost) {
-      this.syncT -= dt; if (this.syncT <= 0) { this.syncT = 3; this._snapshot(false); }
+      this.syncT -= dt; if (this.syncT <= 0) { this.syncT = 2; this._snapshot(false); }
       // conveyor contents: guests simulate the same belts, the host corrects any drift every 1.5 s
       this.bsT = (this.bsT || 0) - dt; if (this.bsT <= 0 && g.belts?.belts.length && this.remotes.size) { this.bsT = 1.5; net.send('bsync', g.belts.itemsState()); }
     }
-    for (const [id, r] of this.remotes) { if (performance.now() - r.f.last > 8000) { r.f.dispose(); this.remotes.delete(id); continue; } r.f.update(dt); }
   }
 }
 export { net };

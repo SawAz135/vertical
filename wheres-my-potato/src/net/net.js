@@ -48,7 +48,7 @@ class SupabaseTransport {
   _client() {
     if (this.sb) return this.sb;
     if (!window.supabase) throw new Error('supabase non chargé');
-    this.sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false }, realtime: { params: { eventsPerSecond: 30 } } });
+    this.sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false }, realtime: { params: { eventsPerSecond: 40 } } });
     return this.sb;
   }
   async open(room, me, on) {
@@ -104,7 +104,8 @@ export class Net extends Emitter {
     this.since = create ? Date.now() - 1e6 : Date.now(); // the creator is always the oldest → host
     const meta = { name, color, since: this.since, vis: visibility };
     const ok = await this.t.open(room, { id: this.id, meta }, {
-      message: (t, d, from) => this.emit('msg', t, d, from),
+      // everything sent within 100 ms travels as ONE packet (Supabase limits events per second)
+      message: (t, d, from) => { if (t === '__b') { for (const [t2, d2] of d) this.emit('msg', t2, d2, from); } else this.emit('msg', t, d, from); },
       presence: list => this._presence(list),
     });
     if (!ok) { this.t = null; this.room = null; return false; }
@@ -125,8 +126,20 @@ export class Net extends Emitter {
     if (this.isHost && this.visibility === 'public') this.advertise();
   }
   advertise() { this.t?.advertise?.({ code: this.room, host: this.name, players: this.members.length, at: Date.now() }); }
-  send(t, d) { if (this.active) this.t.send(t, d); }
-  async leave() { if (!this.t) return; this.t.advertise?.(null); this.t.stopLobby?.(); await this.t.close(); this.t = null; this.active = false; this.members = []; this.isHost = false; this.room = null; this.emit('members', []); }
+  send(t, d) {
+    if (!this.active) return;
+    (this.q ||= []).push([t, d]);
+    if (!this.qT) this.qT = setTimeout(() => this.flush(), 100);
+  }
+  flush() {
+    clearTimeout(this.qT); this.qT = null; const q = this.q; this.q = [];
+    if (!this.active || !q?.length) return;
+    // keep each packet well under the 256 KB realtime limit
+    let pack = [], size = 0;
+    for (const m of q) { const n = JSON.stringify(m).length; if (pack.length && size + n > 180000) { this.t.send('__b', pack); pack = []; size = 0; } pack.push(m); size += n; }
+    if (pack.length) this.t.send('__b', pack);
+  }
+  async leave() { if (!this.t) return; this.flush(); this.t.advertise?.(null); this.t.stopLobby?.(); await this.t.close(); this.t = null; this.active = false; this.members = []; this.isHost = false; this.room = null; this.emit('members', []); }
   async listPublic(kind, onList) { this.lobbyT?.stopLobby(); this.lobbyT = this.transport(kind); try { await this.lobbyT.lobby(onList); } catch (e) { onList(null, e); } }
   stopList() { this.lobbyT?.stopLobby(); this.lobbyT = null; }
 }
