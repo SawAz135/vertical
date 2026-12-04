@@ -45,6 +45,7 @@ class Game {
     this.attract = new Set(); this.attractT = 0; this.lastGreet = -999; this.nextIdle = 40; this.overflowed = false;
   }
   level(id) { return this.levels[id] || 0; }
+  shopItem(id) { return itemById[id]; }
   val(id, key) { return itemById[id].levels[this.level(id)][key]; }
   shake(a) { this.shakeAmt = Math.max(this.shakeAmt, a); }
   mult() { return this.val('contract', 'mult') * (1 + 0.25 * (this.stats.prestige || 0)); }

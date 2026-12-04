@@ -55,16 +55,33 @@ class SupabaseTransport {
     const sb = this._client(); this.me = me;
     const ch = sb.channel('wmp:' + room, { config: { broadcast: { self: false, ack: false }, presence: { key: me.id } } });
     this.ch = ch;
-    ch.on('broadcast', { event: 'm' }, ({ payload }) => { if (payload && payload.from !== me.id) on.message(payload.t, payload.d, payload.from); });
-    ch.on('presence', { event: 'sync' }, () => { const st = ch.presenceState(); on.presence(Object.entries(st).map(([id, arr]) => ({ id, ...(arr[0] || {}) }))); });
+    // membership = Realtime presence MERGED with a broadcast heartbeat: if presence is slow,
+    // throttled or disabled on the project, players still see each other and a host is elected
+    this.pres = []; this.peers = new Map(); this.meta = me.meta; this.on = on;
+    ch.on('broadcast', { event: 'm' }, ({ payload }) => {
+      if (!payload || payload.from === me.id) return;
+      if (payload.t === '__hb') { const fresh = !this.peers.has(payload.from); this.peers.set(payload.from, { ...payload.d, last: performance.now() }); if (fresh) { this._emit(); this._beat(); } return; }
+      if (payload.t === '__bye') { this.peers.delete(payload.from); this._emit(); return; }
+      on.message(payload.t, payload.d, payload.from);
+    });
+    ch.on('presence', { event: 'sync' }, () => { const st = ch.presenceState(); this.pres = Object.entries(st).map(([id, arr]) => ({ id, ...(arr[0] || {}) })); this._emit(); });
     const ok = await new Promise(res => { const to = setTimeout(() => res(false), 9000); ch.subscribe(s => { if (s === 'SUBSCRIBED') { clearTimeout(to); res(true); } else if (s === 'CHANNEL_ERROR' || s === 'TIMED_OUT' || s === 'CLOSED') { clearTimeout(to); res(false); } }); });
     if (!ok) { try { await sb.removeChannel(ch); } catch { /* ignore */ } this.ch = null; return false; }
-    await ch.track(me.meta);
+    try { await ch.track(me.meta); } catch { /* presence optional */ }
+    this._beat(); this.hb = setInterval(() => { this._beat(); let ch2 = false; for (const [k, v] of this.peers) if (performance.now() - v.last > 7000) { this.peers.delete(k); ch2 = true; } if (ch2) this._emit(); }, 1500);
+    this._emit();
     return true;
   }
-  track(meta) { this.ch?.track(meta); }
+  _beat() { this.send('__hb', this.meta); }
+  _emit() {
+    const m = new Map([[this.me.id, { id: this.me.id, ...this.meta }]]);
+    for (const p of this.pres) m.set(p.id, p);
+    for (const [id, p] of this.peers) if (!m.has(id)) m.set(id, { id, ...p });
+    this.on.presence([...m.values()]);
+  }
+  track(meta) { this.meta = meta; this.ch?.track(meta); }
   send(t, d) { this.ch?.send({ type: 'broadcast', event: 'm', payload: { t, d, from: this.me.id } }); }
-  async close() { if (this.ch) { try { await this.ch.untrack(); await this.sb.removeChannel(this.ch); } catch { /* ignore */ } } this.ch = null; }
+  async close() { clearInterval(this.hb); if (this.ch) { try { this.send('__bye', {}); await this.ch.untrack(); await this.sb.removeChannel(this.ch); } catch { /* ignore */ } } this.ch = null; this.peers?.clear(); }
   async lobby(onList) {
     const sb = this._client(); this.lb = sb.channel('wmp-lobby', { config: { presence: { key: 'l-' + uid() } } });
     this.lb.on('presence', { event: 'sync' }, () => { const st = this.lb.presenceState(); onList(Object.values(st).map(a => a[0]).filter(r => r && r.code)); });

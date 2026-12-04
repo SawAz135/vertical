@@ -671,7 +671,8 @@ class Hopper extends Station {
     this.gate = Math.max(0, this.gate - dt * 4);
     if (this.load > 0 && this.belt.spaceAt(this.s + 0.02) && (this.gT = (this.gT || 0) - dt) <= 0) {
       this.load--; this.gate = 1; this.gT = 0.25;
-      const it = newItem(pickV()); it.s = this.s + 0.02; it.hop = 0.9; it.hv = 0; this.belt.insert(it); this.sys.fac.auto = (this.sys.fac.auto || 0) + 1;
+      // in co-op only the host's hoppers create items; guests receive the very same ones
+      if (!this.sys.g.coop?.guest) { const it = newItem(pickV()); it.s = this.s + 0.02; it.hop = 0.9; it.hv = 0; this.belt.insert(it); this.sys.fac.auto = (this.sys.fac.auto || 0) + 1; this.sys.g.coop?.onBeltItem(this.sys.belts.filter(b => !b.dying).indexOf(this.belt), it); }
       audio.clack(this.local(0, 1, 0));
     }
   }

@@ -347,7 +347,7 @@ export class Player {
   _dumpOne(onto) {
     const g = this.g; const from = this.tank.length ? this.tank : this.bucket.length ? this.bucket : this.hands; const i = from.pop(); if (i === undefined) return;
     const target = new THREE.Vector3(); if (onto) target.copy(onto).add(_v.set((Math.random() - 0.5) * 0.25, Math.random() * 0.15, (Math.random() - 0.5) * 0.25)); else this.g.machine.binTarget(Math.random, target);
-    g.dyn.vscale[i] = 1; g.coop?.onDump(i);
+    g.dyn.vscale[i] = 1; g.coop?.onDump(i, onto ? target : null);
     g.dyn.fly(i, target, 0.42 + Math.random() * 0.12, 0.6 + Math.random() * 0.3, id => g.dyn.setFree(id, (Math.random() - 0.5) * 0.6, -2.5, (Math.random() - 0.5) * 0.6));
     if (Math.random() < 0.3) audio.whoosh(null);
     g.stats.dumped++;

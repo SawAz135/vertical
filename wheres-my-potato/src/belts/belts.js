@@ -659,7 +659,43 @@ export class BeltSystem {
   }
 
   // ---------------- save / load ----------------
-  _saveSoon() { clearTimeout(this._st); this._st = setTimeout(() => { this.serialize(); this.g._save(); }, 400); }
+  _saveSoon() { this.localEdit = performance.now(); clearTimeout(this._st); this._st = setTimeout(() => { this.serialize(); this.g._save(); this.g.coop?.onBeltLayout(this.g.stats.belts); }, 250); }
+  // ---------------- co-op ----------------
+  makeItem(vi) { return newItem(vi); }
+  // another player changed the conveyors: rebuild the same layout, keeping what was already riding on unchanged belts
+  applyRemote(data, fromSnap) {
+    if (!Array.isArray(data) || this.build.drag) return;
+    if (fromSnap && performance.now() - (this.localEdit || -1e9) < 4000) return; // my own edit is still on its way to the host
+    this.serialize(); const key = b => JSON.stringify([b.a, b.b, b.sn]);
+    if (JSON.stringify(this.g.stats.belts) === JSON.stringify(data)) return;
+    const keep = new Map(); for (const b of this.belts) if (!b.dying) keep.set(key({ a: [b.a.x, b.a.z, b.a.lv], b: [b.b.x, b.b.z, b.b.lv], sn: b.snap }), b.items);
+    const was = new Set(keep.keys());
+    this.g.stats.belts = data; this.load();
+    for (const bt of this.belts) {
+      const k = key({ a: [bt.a.x, bt.a.z, bt.a.lv], b: [bt.b.x, bt.b.z, bt.b.lv], sn: bt.snap });
+      if (keep.has(k)) bt.items = keep.get(k);
+      else if (!was.has(k)) { bt.reveal = 0; for (let n = 0; n <= bt.n; n++) { bt.y[n] = bt.ty[n] + 0.9; bt.vy[n] = 0; } audio.clack(this._pt(bt, 0)); } // a new belt unrolls like a local one
+    }
+    this._hudDirty = true;
+  }
+  // compact contents of every belt (host → guests)
+  itemsState() { return this.belts.filter(b => !b.dying).map(b => b.items.map(it => [Math.round(it.s * 100), it.form, it.vi, it.w ? 1 : 0, it.sa ? 1 : 0, Math.round((it.sc || 0) * 10) / 10]).flat()); }
+  syncItems(st) {
+    if (!Array.isArray(st)) return; const live = this.belts.filter(b => !b.dying);
+    if (live.length !== st.length) return; // layouts not in step yet
+    live.forEach((bt, k) => {
+      const d = st[k], n = d.length / 6, old = bt.items, out = [];
+      for (let j = 0; j < n; j++) {
+        const s = d[j * 6] / 100; let it = old[j];
+        // keep the same object (rotation, hop) when it is the same thing, else a new one
+        if (!it || it.vi !== d[j * 6 + 2] || Math.abs(it.s - s) > 0.8) it = newItem(d[j * 6 + 2]);
+        if (Math.abs(it.s - s) > 0.08) it.s = s;
+        it.form = d[j * 6 + 1]; it.w = d[j * 6 + 3]; it.sa = d[j * 6 + 4]; it.sc = d[j * 6 + 5];
+        out.push(it);
+      }
+      out.sort((a, b) => a.s - b.s); bt.items = out;
+    });
+  }
   serialize() {
     this.g.stats.belts = this.belts.filter(b => !b.dying).map(b => ({ a: [b.a.x, b.a.z, b.a.lv], b: [b.b.x, b.b.z, b.b.lv], sn: b.snap, st: b.stations.map(s => [s.type, Math.round(s.s * 100) / 100, s.fryers || 0]) }));
   }

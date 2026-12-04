@@ -96,12 +96,12 @@ export class Story {
     this.goalT -= dt; if (this.goalT <= 0) { this.goalT = 0.25; this._goal(); }
     if (this.cool > 0 || g.ui.shopOpen || g.ui.panelOpen || g.coop?.guest) return;
     const c = this.ch, s = g.stats;
-    if (c < 4 && s.picked >= CH[c].at) { this.cool = 25; [this.ch1, this.ch2, this.ch3, this.ch4][c].call(this); return; }
+    if (c < 4 && s.picked >= CH[c].at) { this.cool = 25; g.coop?.onCine('ch' + (c + 1)); [this.ch1, this.ch2, this.ch3, this.ch4][c].call(this); return; }
     if (c === 4 && s.jar >= FUEL) { this.ch = 5; this.apply(); g._save(); }
     if (c === 5) {
       if (!this.readyTold) { this.readyTold = true; g.ui.banner('LA FUSÉE EST PLEINE', '🚀 VA VOIR GÉRARD !'); audio.ui('fanfare'); g.say('ELLE EST PLEINE ! Viens me voir, on la lance ! Maintenant ! Tout de suite !', 'cheer', true); }
       const d = Math.hypot(g.player.pos.x - SHOP.x, g.player.pos.z - (SHOP.z - 1));
-      if (d < 4.6) { this.cool = 30; this.finale(); }
+      if (d < 4.6) { this.cool = 30; g.coop?.onCine('finale'); this.finale(); }
     }
     if (c >= 3 && c < 6) { this.nextTide -= dt; if (this.nextTide <= 0 && !this.tide) { this.nextTide = 150 + Math.random() * 110; this.startTide(16); } }
   }
@@ -200,7 +200,7 @@ export class Story {
     ], () => { this.ch = 3; this.apply(); g._save(); if (!this.tide) this.startTide(14); });
   }
   startTide(dur, center) {
-    const g = this.g; this.tide = { t: dur, dur, spawn: 0, center };
+    const g = this.g; this.tide = { t: dur, dur, spawn: 0, center }; g.coop?.onTide(dur);
     g.ui.toast('🌕 MARÉE LUNAIRE ! Gravité réduite — saute et ramasse les patates qui flottent !', 'gold');
     audio.rumble(3, 0.6); audio.sting('mystery'); this.moon.mood = 'hungry'; this.moon.mouthT = 0.6;
   }
