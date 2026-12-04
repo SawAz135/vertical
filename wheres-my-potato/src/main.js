@@ -24,6 +24,8 @@ import { UI } from './ui/ui.js';
 import { Achievements } from './game/achievements.js';
 import { NightEvents } from './world/night.js';
 import { Coop, net } from './net/coop.js';
+import { Story } from './story/story.js';
+import { Machines, registerPads } from './machines/machines.js';
 
 // =====================================================================================
 // GAME — boot, render pipeline, state machine (menu ⇄ play ⇄ pause / shop / book),
@@ -80,6 +82,7 @@ class Game {
     const world = { ground: (x, z) => ground(x, z), boxes: [], jar: JAR, inBin: (x, y, z) => this.machine.inBin(x, y, z) };
     this.machine = new Machine(this.scene, this.M, world);   // registers its cleared zones
     this.shop = new Shop(this.scene, this.M);                 // idem
+    registerPads();                                           // the machines' pads (catapult, robot dock)
     this.field.build(); this.field.envFrom(r);                // now the potato sea can be generated around them
     this.machine.build();
     world.boxes = this.machine.boxes;
@@ -105,6 +108,8 @@ class Game {
     this.colliders = [...this.field.colliders, ...this.machine.colliders, ...this.shop.colliders];
     this.bounds = this.field.bounds;
     this.player = new Player(this, this.camera);
+    this.machines = new Machines(this);
+    this.story = new Story(this);
     this.book3d = new Book3D(this);
     this.slides = new Slides(this); this.field.onDig = (x, z) => this.slides.onDig(x, z);
     this.night = new NightEvents(this);
@@ -183,6 +188,7 @@ class Game {
     this._applyUpgrades();
     // rebuild the jar contents (packed) to match the saved count
     this.machine.setFill(this.stats.jar);
+    this.story.apply();
   }
   _save() {
     if (this.state === 'loading' || this.coop?.guest) return; // guests never overwrite their own save
@@ -197,10 +203,12 @@ class Game {
     this.machine.setFill(0);
     this.player.hands.length = 0; this.player.bucket.length = 0; this.player.tool = 'hands';
     this._applyUpgrades(); this.shop.drawChalk(this.levels);
+    this.story.tide = null; this.story.rain = 0; this.story.apply();
   }
   _applyUpgrades() {
     this.machine.feedEvery = this.val('motor', 'feed'); this.machine.speed = this.val('motor', 'speed');
     this.field.growthMul = this.val('fertilizer', 'grow'); this.field.goldBoost = this.val('fertilizer', 'gold');
+    this.machines?.apply();
   }
 
   // ---------------- economy ----------------
@@ -212,6 +220,7 @@ class Game {
     audio.ui('buy'); this.say('buy', 'thumbs');
     if (id === 'bucket') { this.player.setTool('bucket'); }
     this.ui.renderShop(id, 'bought'); this.shop.drawChalk(this.levels); this._save();
+    if (it.machine && lv === 0) { this.ui.closeShop(); setTimeout(() => this.story.machineIntro(id), 250); }
     this.fx.sparkle(SHOP.x, 1.6, SHOP.z - 0.3, 24);
     return true;
   }
@@ -475,6 +484,7 @@ class Game {
     else {
       if (this.state === 'play' && input.pressed('pause')) this.pause();
       this.player.update(dt, this.t);
+      this.story.update(dt);
       if (this.state === 'play') { this.stats.time += dt; this._gerardAI(dt); this.ach.update(dt); }
       if (this.state === 'cine') this._saleCine(dt);
     }
@@ -486,11 +496,13 @@ class Game {
     this.field.followSun(this.camera.position);
     this.field.update(dt, this.camera.position, this.fx); this.machine.jarFill.update(this.camera.position);
     this.slides.update(dt);
+    this.machines.update(dt);
+    if (this.state === 'menu') this.story.update(dt);
     this.machine.update(dt, this.dyn, this.t);
     this.dyn.update(dt, { belt: this.machine.belt });
     this.machine.setCount(this.stats.jar);
     this.shop.night = this.field.night;
-    this.shop.update(dt, this.camera.position, audio.voiceAmp(), this.t, this.camera);
+    this.shop.update(dt, this.gerardLook || this.camera.position, audio.voiceAmp(), this.t, this.camera);
     this.fx.update(dt);
     audio.setListener(this.camera); audio.setMotor(this.machine.speed, Math.min(1, this.machine.queue / 20));
     if (this.state !== 'menu' && this.state !== 'loading') this.ui.updateHud(dt);

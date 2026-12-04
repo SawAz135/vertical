@@ -234,12 +234,13 @@ export class Machine {
     this.fillTopMesh = new THREE.Mesh(tg, topMat); this.fillTopMesh.position.set(J.x, J.yb, J.z); this.fillTopMesh.receiveShadow = true; this.scene.add(this.fillTopMesh);
     this.fillSide.visible = this.fillTopMesh.visible = false;
     // brass bands, thick base plinth, giant graduations
-    for (const y of [1.2, J.rim - 1.8]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(o + 0.05, 0.09, 10, 96).rotateX(Math.PI / 2), M.brass); ring.position.set(J.x, y, J.z); ring.castShadow = true; this.scene.add(ring); }
+    this.jarRings = [];
+    for (const y of [1.2, J.rim - 1.8]) { const ring = new THREE.Mesh(new THREE.TorusGeometry(o + 0.05, 0.09, 10, 96).rotateX(Math.PI / 2), M.brass); ring.position.set(J.x, y, J.z); ring.castShadow = true; this.scene.add(ring); this.jarRings.push(ring); }
     const plinth = new THREE.Mesh(new THREE.CylinderGeometry(o + 0.6, o + 0.85, 0.35, 64), M.concreteDark || M.woodDark); plinth.position.set(J.x, 0.0, J.z); plinth.receiveShadow = true; plinth.castShadow = true; this.scene.add(plinth);
     this.gradTex = canvasTex(textCanvas(1024, 2048, () => {}), true);
     const gh = J.rim - 2.2;
     const grad = new THREE.Mesh(new THREE.CylinderGeometry(o + 0.006, o + 0.006, gh, 64, 1, true, -0.45, 0.9), new THREE.MeshBasicMaterial({ map: this.gradTex, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-    grad.position.set(J.x, J.yb + gh / 2, J.z); grad.rotation.y = Math.PI + 0.75; grad.renderOrder = 11; this.scene.add(grad); this.gradH = gh;
+    grad.position.set(J.x, J.yb + gh / 2, J.z); grad.rotation.y = Math.PI + 0.75; grad.renderOrder = 11; this.scene.add(grad); this.gradH = gh; this.grad = grad;
     this._drawGrad();
     // ONE piece of brown packing tape stuck on the front, "BOCAL" written on it in marker
     const tape = canvasTex(textCanvas(1024, 384, (x, W, H) => {
@@ -257,7 +258,7 @@ export class Machine {
     }), true);
     tape.wrapS = tape.wrapT = THREE.ClampToEdgeWrapping;
     const tapeM = new THREE.Mesh(new THREE.CylinderGeometry(o + 0.03, o + 0.03, 2.4, 48, 1, true, Math.PI - 0.42, 0.84), new THREE.MeshStandardMaterial({ map: tape, transparent: true, alphaTest: 0.05, roughness: 0.4, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
-    tapeM.position.set(J.x, 11.5, J.z); tapeM.rotation.z = 0.025; tapeM.renderOrder = 12; this.scene.add(tapeM);
+    tapeM.position.set(J.x, 11.5, J.z); tapeM.rotation.z = 0.025; tapeM.renderOrder = 12; this.scene.add(tapeM); this.tape = tapeM;
     this.colliders.push({ x: J.x, z: J.z, r: RH + 0.6 });
   }
   _drawGrad() {

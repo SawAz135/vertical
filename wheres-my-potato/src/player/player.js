@@ -128,7 +128,7 @@ export class Player {
     // gravity + jump (coyote time)
     this.coyote = this.onGround ? 0.12 : Math.max(0, this.coyote - dt);
     if (this.enabled && input.pressed('jump') && this.coyote > 0) { this.vel.y = 4.6 * (boots > 1.3 ? 1.15 : 1); this.onGround = false; this.coyote = 0; audio.footstep(this.surface(), 3, null); }
-    this.vel.y -= 13 * dt;
+    this.vel.y -= 13 * (g.gravMul ?? 1) * dt; // the potato moon lowers gravity during lunar tides
     const prevY = this.pos.y;
     this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt; this.pos.y += this.vel.y * dt;
     // collisions (circles + boxes, xz)

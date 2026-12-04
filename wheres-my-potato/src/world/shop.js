@@ -62,6 +62,25 @@ export const ITEMS = [
     { name: 'Compost maison', price: 270, grow: 0.6, gold: 0.008, desc: 'Repousse plus vite, quelques patates dorées.' },
     { name: 'Engrais miracle', price: 980, grow: 0.33, gold: 0.025, desc: 'Repousse éclair, patates dorées fréquentes.' },
   ] },
+  // ---- MACHINES (unlocked by the story, chapter 2) ----
+  { id: 'catapult', icon: '🏰', name: 'Catapulte géante', machine: true, levels: [
+    { name: 'Aucune', price: 0, desc: '' },
+    { name: 'Catapulte géante', price: 2500, desc: 'Un trébuchet de 9 m qui envoie 140 patates d’un coup DANS le bocal, toutes les 7 s. Tout seul.' },
+    { name: 'Trébuchet renforcé', price: 9000, desc: '340 patates par tir, toutes les 6 s. La fronde siffle.' },
+    { name: 'Méga-trébuchet', price: 32000, desc: '900 patates par tir. Les voisins ont porté plainte.' },
+  ] },
+  { id: 'robot', icon: '🤖', name: 'Gérobot', machine: true, levels: [
+    { name: 'Aucun', price: 0, desc: '' },
+    { name: 'Gérobot', price: 6000, desc: 'Un robot de 8 m à mon image (en plus beau). Il part dans les dunes, pellette 260 patates et les verse dans le bac.' },
+    { name: 'Gérobot turbo', price: 22000, desc: '620 patates par pelletée, il marche plus vite. Il laisse des cratères.' },
+    { name: 'Gérobot Prime', price: 65000, desc: '1 500 patates par pelletée. Il a demandé un salaire.' },
+  ] },
+  { id: 'blimp', icon: '🎈', name: 'Dirigeable-filet', machine: true, levels: [
+    { name: 'Aucun', price: 0, desc: '' },
+    { name: 'Dirigeable-filet', price: 14000, desc: 'Un dirigeable-patate racle les dunes avec son filet, puis largue 900 patates dans le bocal depuis le ciel.' },
+    { name: 'Dirigeable géant', price: 45000, desc: '2 200 patates par largage. Gérard Airlines, la classe.' },
+    { name: 'Zeppelin royal', price: 130000, desc: '5 500 patates par largage. Il y a un piano à bord.' },
+  ] },
   { id: 'contract', icon: '📜', name: 'Contrat', levels: [
     { name: 'Vente au marché', price: 0, mult: 1, desc: 'Prix normal.' },
     { name: 'Contrat friterie', price: 1600, mult: 1.5, desc: 'La friterie du village paie 50 % de plus.' },
@@ -123,6 +142,7 @@ export class Shop {
     x.font = '28px "Comic Sans MS", "Segoe Print", cursive'; x.textAlign = 'left';
     let y = 130;
     for (const it of ITEMS) {
+      if (it.machine) continue;
       const lv = levels[it.id] || 0, next = it.levels[lv + 1];
       x.fillStyle = '#f1f1e8'; x.fillText(`${it.name}`, 34, y);
       x.textAlign = 'right'; x.fillStyle = next ? '#f6d78a' : '#8fd18f'; x.fillText(next ? `${next.price} ₣` : 'MAX', w - 34, y); x.textAlign = 'left';

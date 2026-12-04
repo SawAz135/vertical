@@ -135,16 +135,56 @@ class Audio {
     else if (kind === 'fanfare') { [392, 523, 659, 784, 1046].forEach((f, k) => { this._tone(o, t + k * 0.11, f, f, 0.5, 'sawtooth', 0.04); this._tone(o, t + k * 0.11, f * 2, f * 2, 0.4, 'triangle', 0.05); }); }
   }
 
+
+  // ---------------- story & machines ----------------
+  // deep earth rumble (quakes, the moon waking, rocket ignition), `dur` seconds
+  rumble(dur = 2, amt = 1) {
+    if (!this.ok) return; const t = this.ctx.currentTime, o = this._out(null, 'sfx', 0.5);
+    this._nz(o, t, dur, 'lowpass', 120, 0.7, 0.9 * amt, Math.min(0.6, dur * 0.3)); this._tone(o, t, 42, 30, dur, 'sine', 0.5 * amt, 0.3);
+  }
+  // rocket roar: returns a stopper; `level` 0..1 can be pushed while it burns
+  rocket() {
+    if (!this.ok) return { set() {}, stop() {} };
+    const c = this.ctx, o = this._out(null, 'sfx', 0.4), s = c.createBufferSource(); s.buffer = this.noise; s.loop = true;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 300; const g = c.createGain(); g.gain.value = 0;
+    const sub = c.createOscillator(); sub.type = 'sawtooth'; sub.frequency.value = 38; const sg = c.createGain(); sg.gain.value = 0;
+    s.connect(lp); lp.connect(g); g.connect(o); sub.connect(sg); sg.connect(o); s.start(); sub.start();
+    return {
+      set: (k, far = 0) => { const n = c.currentTime; g.gain.setTargetAtTime(k * 0.9 * (1 - far * 0.8), n, 0.15); sg.gain.setTargetAtTime(k * 0.12 * (1 - far), n, 0.2); lp.frequency.setTargetAtTime(250 + k * 1400 * (1 - far * 0.85), n, 0.2); },
+      stop: () => { const n = c.currentTime; g.gain.setTargetAtTime(0, n, 0.6); sg.gain.setTargetAtTime(0, n, 0.6); s.stop(n + 3); sub.stop(n + 3); },
+    };
+  }
+  boom(pos, big = 1) {
+    if (!this.ok) return; const t = this.ctx.currentTime, o = this._out(pos, 'sfx', 0.6, 30);
+    this._tone(o, t, 90, 24, 1.8 * big, 'sine', 0.9); this._nz(o, t, 1.4 * big, 'lowpass', 700, 0.7, 0.9); this._nz(o, t + 0.05, 3 * big, 'lowpass', 160, 0.7, 0.7, 0.2);
+  }
+  stomp(pos, k = 1) {
+    if (!this.ok || !this._rate('stomp', 120)) return; const t = this.ctx.currentTime, o = this._out(pos, 'sfx', 0.3, 8);
+    this._tone(o, t, 70, 32, 0.5, 'sine', 0.8 * k); this._nz(o, t, 0.3, 'lowpass', 500, 0.8, 0.5 * k); this._tone(o, t + 0.02, 240, 200, 0.25, 'square', 0.05 * k); // metal clank
+  }
+  servo(pos) { if (!this.ok || !this._rate('servo', 200)) return; const t = this.ctx.currentTime, o = this._out(pos, 'sfx', 0.1, 6); const f = this._tone(o, t, 180, 320, 0.35, 'sawtooth', 0.05, 0.05); void f; }
+  creak(pos) { if (!this.ok || !this._rate('creak', 200)) return; const t = this.ctx.currentTime, o = this._out(pos, 'sfx', 0.2, 6); for (let k = 0; k < 7; k++) this._nz(o, t + k * 0.045, 0.05, 'bandpass', 700 + Math.random() * 500, 9, 0.25); }
+  thwack(pos) { if (!this.ok) return; const t = this.ctx.currentTime, o = this._out(pos, 'sfx', 0.35, 10); this._nz(o, t, 0.2, 'lowpass', 1400, 0.8, 0.8); this._tone(o, t, 150, 60, 0.3, 'sine', 0.6); const f = this._nz(o, t + 0.04, 0.6, 'bandpass', 900, 2, 0.25, 0.05); f.frequency.exponentialRampToValueAtTime(3000, t + 0.6); }
+  whistle(pos, dur = 1.2) { if (!this.ok || !this._rate('whistle', 150)) return; const t = this.ctx.currentTime, o = this._out(pos, 'sfx', 0.15, 6); this._tone(o, t, 2200, 700, dur, 'sine', 0.05, 0.05); }
+  beep(hi = false) { if (!this.ok) return; const t = this.ctx.currentTime, o = this._out(null, 'sfx', 0.2); this._tone(o, t, hi ? 1320 : 880, hi ? 1320 : 880, hi ? 0.9 : 0.25, 'square', 0.07); }
+  propeller(pos) { if (!this.ok || !this._rate('prop', 90)) return; const t = this.ctx.currentTime, o = this._out(pos, 'sfx', 0.1, 10); this._nz(o, t, 0.09, 'bandpass', 220, 3, 0.25, 0.01); }
+  // a short orchestral sting for story beats ('mystery' | 'reveal' | 'epic')
+  sting(kind = 'reveal') {
+    if (!this.ok) return; const t = this.ctx.currentTime, o = this._out(null, 'music', 0.5);
+    const ch = { mystery: [[220, 261.6, 311.1], [207.7, 246.9, 311.1]], reveal: [[261.6, 329.6, 392], [349.2, 440, 523.3]], epic: [[196, 246.9, 293.7], [261.6, 329.6, 392], [392, 493.9, 587.3]] }[kind] || [[261.6, 329.6, 392]];
+    ch.forEach((chord, k) => chord.forEach(f => { this._tone(o, t + k * 0.55, f, f, 1.6, 'sawtooth', 0.025, 0.12); this._tone(o, t + k * 0.55, f / 2, f / 2, 1.8, 'triangle', 0.05, 0.1); }));
+    this._tone(o, t, 65, 60, 2.5, 'sine', 0.25, 0.05);
+  }
+
   // ---------------- Gérard's voice: formant babble synced to returned amplitude ----------------
-  speak(text, pos) {
+  speak(text, pos, base = 105, wave = 'sawtooth') {
     if (!this.ok) return 1.5;
     const c = this.ctx, o = this._out(pos, 'voice', 0.08, 3), syl = Math.max(3, Math.round(text.length / 3.2)), dur = syl * 0.11;
-    const src = c.createOscillator(); src.type = 'sawtooth';
+    const src = c.createOscillator(); src.type = wave;
     const f1 = c.createBiquadFilter(), f2 = c.createBiquadFilter(); f1.type = f2.type = 'bandpass'; f1.Q.value = 6; f2.Q.value = 8;
     const g = c.createGain(); g.gain.value = 0;
     src.connect(f1); src.connect(f2); f1.connect(g); f2.connect(g); g.connect(o);
     const t0 = c.currentTime + 0.02, vowels = [[700, 1220], [400, 2000], [550, 900], [300, 2300], [480, 1700]];
-    const base = 105;
     this.voiceEnv = [];
     for (let k = 0; k < syl; k++) {
       const t = t0 + k * 0.11, v = vowels[Math.floor(Math.random() * vowels.length)], q = text.endsWith('?') && k > syl - 3 ? 1.25 : 1;

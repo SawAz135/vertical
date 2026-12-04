@@ -108,7 +108,7 @@ export class UI {
     const yTxt = !isFinite(years) ? '' : years > 1e6 ? ` · fini dans ${Math.round(years / 1e6).toLocaleString('fr-FR')} millions d’années` : ` · fini dans ${Math.round(years).toLocaleString('fr-FR')} ans`;
     pEl.textContent = `${pctTxt} % récolté${done > 3 ? yTxt : ''}`;
     // an affordable upgrade is announced once (instead of a permanent goal banner)
-    let best = null; for (const it of ITEMS) { const nx = it.levels[g.level(it.id) + 1]; if (nx && (!best || nx.price < best.price)) best = { price: nx.price, name: nx.name, icon: it.icon }; }
+    let best = null; for (const it of ITEMS) { if (it.machine && (g.stats.story || 0) < 2) continue; const nx = it.levels[g.level(it.id) + 1]; if (nx && (!best || nx.price < best.price)) best = { price: nx.price, name: nx.name, icon: it.icon }; }
     if (best && g.money >= best.price && this._ready !== best.name) { this._ready = best.name; this.toast(`${best.icon} ${best.name} disponible chez Gérard !`, 'gold'); }
   }
   floater(text, pos, color) {
@@ -154,7 +154,7 @@ export class UI {
     addEventListener('keydown', e => { if (!this.el.shop.classList.contains('hidden') && (e.key === 'Escape' || e.key === 'e' || e.key === 'E')) { e.stopPropagation(); this.closeShop(); } }, true);
   }
   openShop(line) {
-    this.el.shop.classList.remove('hidden'); this.renderShop(); $('.shop-quote').textContent = `« ${line} »`;
+    this.el.shop.classList.remove('hidden'); this.renderShop(); $('.shop-quote').textContent = line ? `« ${line} »` : '';
   }
   closeShop() { if (this.el.shop.classList.contains('hidden')) return; this.el.shop.classList.add('hidden'); audio.ui('click'); this.g.onOverlayClosed(); }
   get shopOpen() { return !this.el.shop.classList.contains('hidden'); }
@@ -169,10 +169,12 @@ export class UI {
       d.querySelector('.it-buy').addEventListener('click', () => g.grandSale());
       grid.appendChild(d);
     }
-    ITEMS.forEach((it, idx) => {
+    // machines first once the story has opened the aisle
+    const list = ITEMS.filter(it => !it.machine || (g.stats.story || 0) >= 2).sort((a, b) => (b.machine ? 1 : 0) - (a.machine ? 1 : 0));
+    list.forEach((it, idx) => {
       const lv = g.level(it.id), cur = it.levels[lv], next = it.levels[lv + 1];
-      const d = document.createElement('div'); d.className = 'item'; d.style.setProperty('--i', idx);
-      d.innerHTML = `<div class="it-head"><div class="it-ico">${it.icon}</div><div><div class="it-cat">${it.name}</div><div class="it-name">${next ? next.name : cur.name}</div></div></div>
+      const d = document.createElement('div'); d.className = 'item' + (it.machine ? ' machine' : ''); d.style.setProperty('--i', idx);
+      d.innerHTML = `<div class="it-head"><div class="it-ico">${it.icon}</div><div><div class="it-cat${it.machine ? ' mach' : ''}">${it.machine ? 'MACHINE · ' : ''}${it.name}</div><div class="it-name">${next ? next.name : cur.name}</div></div></div>
         <div class="it-lv">${it.levels.slice(1).map((_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</div>
         <div class="it-desc">${next ? next.desc : 'Niveau maximum atteint. ' + cur.desc}</div>
         <button class="it-buy ${next ? (g.money >= next.price ? '' : 'poor') : 'max'}">${next ? `Acheter · ${fmtMoney(next.price)}` : '★ MAX'}</button>`;
