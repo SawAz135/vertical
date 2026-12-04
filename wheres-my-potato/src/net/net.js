@@ -8,8 +8,8 @@ import { Emitter, storage } from '../core/util.js';
 // HOST (oldest member, migrates automatically) periodically broadcasts an authoritative
 // snapshot (money, upgrades, jar, clock, taken field potatoes) that everybody adopts.
 // =====================================================================================
-export const SUPABASE_URL = 'https://myfywmjifxurhwfnihdx.supabase.co';
-export const SUPABASE_KEY = 'sb_publishable_p2V8Jp5Wyeq9RknJkxBS6g__BIoTsQ9';
+export const SUPABASE_URL = 'https://ngpijqypqdfkqgvmymgx.supabase.co';
+export const SUPABASE_KEY = 'sb_publishable_1WlaLrRce8ZjjADUja9uQA_KJHvJSW0';
 const MAX = 4;
 const uid = () => Math.random().toString(36).slice(2, 10);
 export const makeCode = () => Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
