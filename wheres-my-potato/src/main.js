@@ -19,6 +19,7 @@ import { VARIETIES } from './world/potatoes.js';
 import { Book3D } from './ui/book3d.js';
 import { Slides } from './world/slides.js';
 import { BeltSystem } from './belts/belts.js';
+import { cloud, CODE_RE, normCode } from './net/cloud.js';
 import { Player } from './player/player.js';
 import { audio } from './audio/audio.js';
 import { UI } from './ui/ui.js';
@@ -110,6 +111,7 @@ class Game {
     this.bounds = this.field.bounds;
     this.player = new Player(this, this.camera);
     this.belts = new BeltSystem(this);
+    cloud.onError = k => { if (k === 'missing' && !this._cloudWarned) { this._cloudWarned = 1; this.ui.toast('☁️ Sauvegarde en ligne pas encore activée sur le serveur', 'warn'); } if (k === 'stale') { this.ui.toast('☁️ Une partie plus récente existe sur un autre appareil : relance le jeu pour la récupérer', 'warn'); cloud.asked = false; } };
     this.machines = new Machines(this);
     this.story = new Story(this);
     this.book3d = new Book3D(this);
@@ -150,7 +152,7 @@ class Game {
     addEventListener('keydown', e => { if (!/^[0-9]$/.test(e.key)) return; codeBuf = (codeBuf + e.key).slice(-6); if (codeBuf === '290925') { codeBuf = ''; this.unlockBlackHole(); } });
     // phones: 5 quick taps on the potato counter open a secret keypad
     { let taps = 0, last = 0; document.querySelector('.left-n')?.closest('div')?.addEventListener('pointerdown', () => { const n = performance.now(); taps = n - last < 450 ? taps + 1 : 1; last = n; if (taps >= 5) { taps = 0; this._codePad(); } }); }
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { this._save(); if (this.state === 'play') this.pause(); } });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this._save(); cloud.flush(); if (this.state === 'play') this.pause(); } });
     this.ui.hideLoading();
     this.toMenu();
     const qs = new URLSearchParams(location.search), room = qs.get('room');
@@ -195,9 +197,56 @@ class Game {
   }
   _save() {
     if (this.state === 'loading' || this.coop?.guest) return; // guests never overwrite their own save
-    this.belts?.serialize();
-    storage.set(SAVE_KEY, { v: 1, money: Math.round(this.money * 100) / 100, levels: this.levels, stats: this.stats, overflowed: this.overflowed, at: Date.now() });
+    const d = this._saveData();
+    storage.set(SAVE_KEY, d); cloud.push(d);
     this.hasSave = true;
+  }
+  _saveData() { this.belts?.serialize(); return { v: 1, money: Math.round(this.money * 100) / 100, levels: this.levels, stats: this.stats, overflowed: this.overflowed, at: Date.now() }; }
+
+  // ---------------- ☁️ online save by code ----------------
+  _cloudApply(data) {
+    this._newGame(); storage.set(SAVE_KEY, data); this._load(); this.hasSave = true;
+  }
+  // before playing (solo or group): offer to find the save back with its code, or to create one
+  _cloudGate(next) {
+    if (cloud.asked) return next();
+    cloud.asked = true;
+    if (cloud.linked) { // this device knows its code: pull the online save if it is newer, then play
+      const local = storage.get(SAVE_KEY);
+      Promise.race([cloud.load(cloud.code), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 5000))])
+        .then(d => { void local; if (d && (d.rev || 0) > cloud.rev) { cloud.setRev(d.rev); this._cloudApply(d); this.ui.toast(`☁️ Sauvegarde « ${cloud.code} » récupérée`, 'gold'); } })
+        .catch(e => { if (e.missing) this.ui.toast('☁️ Sauvegarde en ligne pas encore activée', 'warn'); })
+        .finally(() => next());
+      return;
+    }
+    this._cloudPanel(next);
+  }
+  _cloudPanel(next, back) {
+    const body = document.createElement('div'); body.className = 'cloud';
+    body.innerHTML = `<div class="cl-ico">☁️</div>
+      <p>Retrouve ta partie sur <b>n’importe quel téléphone ou ordi</b> avec ton code de sauvegarde.</p>
+      <input class="cl-code" maxlength="16" placeholder="ton code, ex : 1234" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+      <div class="cl-msg">4 à 16 chiffres ou lettres. Choisis-en un difficile à deviner !</div>`;
+    const inp = body.querySelector('.cl-code'), msg = body.querySelector('.cl-msg');
+    inp.addEventListener('input', () => { inp.value = inp.value.replace(/[^a-zA-Z0-9]/g, '').slice(0, 16); });
+    inp.addEventListener('keydown', e => e.stopPropagation());
+    const say = (t, k = '') => { msg.textContent = t; msg.className = 'cl-msg ' + k; if (k === 'bad') { body.classList.remove('shake'); void body.offsetWidth; body.classList.add('shake'); audio.ui('deny'); } };
+    let busy = false;
+    const valid = () => { const c = normCode(inp.value); if (!CODE_RE.test(c)) { say('Le code doit faire 4 à 16 chiffres ou lettres.', 'bad'); return null; } return c; };
+    const fail = e => { busy = false; say(e?.missing ? 'La sauvegarde en ligne n’est pas encore activée sur le serveur.' : 'Pas de connexion au serveur… réessaie.', 'bad'); };
+    const done = (text) => { this.ui.closePanel(); audio.ui('fanfare'); next(); setTimeout(() => this.ui.toast(text, 'gold'), 1200); };
+    this.ui.panel('Sauvegarde en ligne', body, [
+      ['🔑 Retrouver ma sauvegarde', () => {
+        const c = valid(); if (!c || busy) return; busy = true; say('Recherche…');
+        cloud.load(c).then(d => { busy = false; if (!d) return say('Aucune sauvegarde avec ce code.', 'bad'); cloud.link(c, d.rev); this._cloudApply(d); done(`☁️ Partie « ${c} » retrouvée !`); }, fail);
+      }, true],
+      ['✨ Créer ce code', () => {
+        const c = valid(); if (!c || busy) return; busy = true; say('Création…');
+        cloud.create(c, this._saveData()).then(ok => { busy = false; if (!ok) return say('Ce code est déjà pris : choisis-en un autre.', 'bad'); cloud.link(c, 1); storage.set(SAVE_KEY, this._saveData()); done(`☁️ Ton code de sauvegarde : ${c} — retiens-le !`); }, fail);
+      }],
+      [back ? 'Retour' : 'Jouer sans', () => { this.ui.closePanel(); (back || next)(); }],
+    ]);
+    setTimeout(() => { if (!isTouch()) inp.focus(); }, 50);
   }
   _newGame() {
     storage.del(SAVE_KEY);
@@ -327,15 +376,15 @@ class Game {
     this.menuT = 0; this.attractT = 0;
   }
   menuAction(a) {
-    if (a === 'play') this.startPlay();
-    else if (a === 'new') this.ui.panel('Nouvelle partie ?', '<div style="text-align:center">Ta progression, ton argent et le bocal seront remis à zéro.</div>', [['Oui, tout recommencer', () => { this.ui.closePanel(); this._newGame(); this.hasSave = false; this.startPlay(); }, true], ['Annuler', () => this.ui.closePanel()]]);
+    if (a === 'play') this._cloudGate(() => this.startPlay());
+    else if (a === 'new') this.ui.panel('Nouvelle partie ?', '<div style="text-align:center">Ta progression, ton argent et le bocal seront remis à zéro.</div>', [['Oui, tout recommencer', () => { this.ui.closePanel(); this._newGame(); this.hasSave = false; cloud.unlink(); cloud.asked = false; this._cloudGate(() => this.startPlay()); }, true], ['Annuler', () => this.ui.closePanel()]]);
     else if (a === 'settings') this.ui.panel('Réglages', this.ui.settingsBody(), [['Retour', () => this.ui.closePanel(), true]]);
-    else if (a === 'mp') this.ui.mpPanel({
+    else if (a === 'mp') this._cloudGate(() => this.ui.mpPanel({
       host: async o => { const code = await this.coop.host(o); if (code) { this.coop.lastName = o.name; this.ui.closePanel(); net.stopList(); this.startPlay(); setTimeout(() => this.ui.toast(`👥 Session ${code} créée — partage le code !`), 1500); } return code; },
       join: async (code, o) => { const ok = await this.coop.join(code, o); if (ok) { this.ui.closePanel(); net.stopList(); this.startPlay(); } return ok; },
       list: (kind, cb) => { const go = async () => { if (kind === 'online') { try { await this.coop.loadSupabase(); } catch { cb(null, true); return; } } net.listPublic(kind, cb); }; go(); },
       stopList: () => net.stopList(),
-    });
+    }));
     else if (a === 'ach') this.ui.panel('Succès & Patatothèque', this.ach.panelHtml(), [['Retour', () => this.ui.closePanel(), true]]);
     else if (a === 'credits') this.ui.panel('Crédits', this.ui.credits(), [['Retour', () => this.ui.closePanel(), true]]);
   }
@@ -418,6 +467,14 @@ class Game {
     this.ui.panel('Pause', `<div style="text-align:center;opacity:.85">🥔 ${this.stats.jar.toLocaleString('fr-FR')} dans le bocal · ${this.stats.picked.toLocaleString('fr-FR')} ramassées · ✨ ${this.stats.gold} dorées</div>`, [
       ['Reprendre', () => this.resume(), true],
       ...(net.active ? [['📋 Copier le lien d’invitation', () => { navigator.clipboard?.writeText(this.coop.inviteLink()).then(() => this.ui.toast('Lien copié !'), () => this.ui.toast(this.coop.inviteLink())); }], ['🚪 Quitter la session', () => { this.ui.closePanel(); this.coop.leave().then(() => { this.state = 'play'; this.pause(); }); }]] : []),
+      [cloud.linked ? `☁️ Code de sauvegarde : ${cloud.code}` : '☁️ Sauvegarder en ligne', () => {
+        const back = () => { this.state = 'play'; this.pause(); };
+        if (!cloud.linked) return this._cloudPanel(back, back);
+        this.ui.panel('Sauvegarde en ligne', `<div class="cloud"><div class="cl-ico">☁️</div><p>Ta partie est sauvegardée en ligne avec le code</p><div class="cl-big">${cloud.code}</div><p style="opacity:.75">Tape ce code sur un autre appareil pour la retrouver.</p></div>`, [
+          ['Retour', back, true],
+          ['Utiliser un autre code', () => { cloud.unlink(); this._cloudPanel(back, back); }],
+        ]);
+      }],
       ['📖 Relire le manuel', () => { this.ui.closePanel(); this.readBook(); }],
       ['Succès & Patatothèque', () => this.ui.panel('Succès & Patatothèque', this.ach.panelHtml(), [['Retour', () => { this.state = 'play'; this.pause(); }, true]])],
       ['Réglages', () => this.ui.panel('Réglages', this.ui.settingsBody(), [['Retour', () => { this.state = 'play'; this.pause(); }, true]])],
