@@ -30,7 +30,6 @@ export const ACH = [
   { id: 'kick', icon: '🦶', name: 'Bain de patates', desc: 'Marcher dans le tas qui déborde.', test: g => g.stats.kicked >= 20 },
   { id: 'throw', icon: '🤾', name: 'Lanceur fou', desc: 'Lancer 50 patates en l’air.', test: g => g.stats.thrown >= 50 },
   { id: 'rich', icon: '💶', name: 'Millionnaire… presque', desc: 'Gagner 10 000 ₣ au total.', test: g => g.stats.earned >= 10000 },
-  { id: 'sale', icon: '⭐', name: 'La Grande Vente', desc: 'Vendre tout le bocal à la friterie.', test: g => (g.stats.prestige || 0) >= 1 },
 ];
 
 export class Achievements {

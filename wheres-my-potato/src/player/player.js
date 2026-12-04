@@ -19,7 +19,7 @@ import { BlackHole, fmt } from './blackhole.js';
 // Viewmodel: two arms solved with 2-bone IK toward animated hand targets, gloves,
 // and the bucket hanging from the right hand; carried potatoes sit in the hands/bucket.
 // =====================================================================================
-const TOOLS = ['hands', 'bucket', 'vacuum', 'cannon', 'blackhole'];
+const TOOLS = ['hands', 'bucket', 'vacuum', 'cannon', 'blackhole', 'build'];
 const EYE = 1.66, EYE_C = 1.12, R = 0.3, VM_BUCKET = 0.6;
 const _BINC = new THREE.Vector3(), _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _q = new THREE.Quaternion(), _ray = new THREE.Ray();
 
@@ -41,7 +41,7 @@ export class Player {
   handCap() { return this.g.val('gloves', 'cap'); }
   bucketCap() { return this.g.val('bucket', 'cap'); }
   carried() { return this.hands.length + this.bucket.length + this.tank.length; }
-  unlocked(t) { return t === 'hands' || (t === 'blackhole' ? !!this.g.stats.blackhole : this.g.level(t) > 0); }
+  unlocked(t) { return t === 'hands' || (t === 'blackhole' ? !!this.g.stats.blackhole : t === 'build' ? !!this.g.belts?.unlocked() : this.g.level(t) > 0); }
 
   // ---------------- viewmodel ----------------
   _viewmodel() {
@@ -92,7 +92,9 @@ export class Player {
       if (input.pressed('tool3')) this.setTool('vacuum');
       if (input.pressed('tool4')) this.setTool('cannon');
       if (input.pressed('tool5') && this.unlocked('blackhole')) this.setTool('blackhole');
-      const wh = input.consumeWheel(), dir = input.pressed('toolPrev') ? -1 : (input.pressed('toolNext') || wh) ? (wh < 0 ? -1 : 1) : 0;
+      if (input.pressed('tool6')) this.setTool('build');
+      const wh = this.tool === 'build' ? 0 : input.consumeWheel(), // the 🔧 uses the wheel for its own menu
+            dir = input.pressed('toolPrev') ? -1 : (input.pressed('toolNext') || wh) ? (wh < 0 ? -1 : 1) : 0;
       if (dir) { const T = TOOLS.filter(x => this.unlocked(x)); const k = T.indexOf(this.tool); this.setTool(T[(k + dir + T.length) % T.length]); }
     }
     this._move(dt);
@@ -103,9 +105,10 @@ export class Player {
     this.g.dyn.player = { x: this.pos.x, y: this.pos.y, z: this.pos.z, vx: this.vel.x, vz: this.vel.z };
   }
   setTool(tl) {
-    if (!this.unlocked(tl)) { this.g.ui.toast({ bucket: 'Il te faut un seau', vacuum: 'Il te faut l’aspirateur', cannon: 'Il te faut le canon à patates' }[tl] + ' — va voir Gérard à la boutique !', 'warn'); audio.ui('deny'); return; }
+    if (!this.unlocked(tl)) { this.g.ui.toast({ bucket: 'Il te faut un seau', vacuum: 'Il te faut l’aspirateur', cannon: 'Il te faut le canon à patates', build: 'Il te faut du tapis roulant' }[tl] + ' — va voir Gérard à la boutique !', 'warn'); audio.ui('deny'); return; }
     if (tl === this.tool) return;
     // swapping keeps the carried potatoes: hands → bucket transfers what fits
+    if (this.tool === 'build') this.g.belts?.leaveBuild();
     this.tool = tl; this.anim.swap = 1; audio.ui('click');
     if (tl === 'bucket') { while (this.hands.length && this.bucket.length < this.bucketCap()) this._transfer(this.hands.pop(), 'bucket'); }
   }
@@ -256,6 +259,7 @@ export class Player {
       if (usePressed) { g.openShop(); }
       g.field.field.showHover(-1); return;
     }
+    if (this.tool === 'build') { g.field.field.showHover(-1); g.belts.interact(dt, this); return; }
     if (this.tool === 'blackhole') { // infinite capacity: swallow anywhere, pour at the bin
       g.field.field.showHover(-1);
       if (nearBin && this.bh.count > 0) { this.prompt = `🕳️ Vider le trou noir (${fmt(this.bh.count)})`; if (use) this.bh.pour(dt); }
@@ -268,6 +272,15 @@ export class Player {
       g.field.field.showHover(-1); return;
     }
     if (nearBin) this.prompt = 'Le bac — apporte des patates !';
+    // pour onto a conveyor belt you are looking at: it carries them through the machines to the bin
+    if (this.carried() > 0 && g.belts.belts.length && !nearBin) {
+      const bp = g.belts.dumpPoint(this);
+      if (bp) {
+        this.prompt = `⬇️ Verser sur le tapis (${this.carried()})`;
+        if (use && this.dumpT <= 0) { this._dumpOne(bp); this.dumpT = this.tool === 'bucket' ? 0.05 : 0.1; this.anim.dump = 1; }
+        g.field.field.showHover(-1); return;
+      }
+    }
     // drop / throw everything
     if (input.pressed('drop') && this.carried()) this._throwAll();
     if (this.tool === 'vacuum' || this.tool === 'cannon') {
@@ -331,9 +344,9 @@ export class Player {
     g.dyn.fly(i, out => this._slotPos(to, k, out), 0.28, 0.2, id => g.dyn.hold(id, to === 'bucket' ? ST.BUCKET : ST.HAND));
     audio.pickup(null, 1.2);
   }
-  _dumpOne() {
+  _dumpOne(onto) {
     const g = this.g; const from = this.tank.length ? this.tank : this.bucket.length ? this.bucket : this.hands; const i = from.pop(); if (i === undefined) return;
-    const target = new THREE.Vector3(); this.g.machine.binTarget(Math.random, target);
+    const target = new THREE.Vector3(); if (onto) target.copy(onto).add(_v.set((Math.random() - 0.5) * 0.25, Math.random() * 0.15, (Math.random() - 0.5) * 0.25)); else this.g.machine.binTarget(Math.random, target);
     g.dyn.vscale[i] = 1; g.coop?.onDump(i);
     g.dyn.fly(i, target, 0.42 + Math.random() * 0.12, 0.6 + Math.random() * 0.3, id => g.dyn.setFree(id, (Math.random() - 0.5) * 0.6, -2.5, (Math.random() - 0.5) * 0.6));
     if (Math.random() < 0.3) audio.whoosh(null);

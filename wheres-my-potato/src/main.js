@@ -18,6 +18,7 @@ import { Shop, itemById, LINES, pick, SHOP } from './world/shop.js';
 import { VARIETIES } from './world/potatoes.js';
 import { Book3D } from './ui/book3d.js';
 import { Slides } from './world/slides.js';
+import { BeltSystem } from './belts/belts.js';
 import { Player } from './player/player.js';
 import { audio } from './audio/audio.js';
 import { UI } from './ui/ui.js';
@@ -108,6 +109,7 @@ class Game {
     this.colliders = [...this.field.colliders, ...this.machine.colliders, ...this.shop.colliders];
     this.bounds = this.field.bounds;
     this.player = new Player(this, this.camera);
+    this.belts = new BeltSystem(this);
     this.machines = new Machines(this);
     this.story = new Story(this);
     this.book3d = new Book3D(this);
@@ -186,12 +188,14 @@ class Game {
     if (s) { this.money = s.money || 0; this.levels = s.levels || {}; Object.assign(this.stats, s.stats || {}); this.overflowed = !!s.overflowed; }
     this.ui.moneyShown = this.money; this.lastMilestone = MILESTONES.filter(n => n <= this.stats.jar).pop() || 0;
     this._applyUpgrades();
+    this.belts?.load();
     // rebuild the jar contents (packed) to match the saved count
     this.machine.setFill(this.stats.jar);
     this.story.apply();
   }
   _save() {
     if (this.state === 'loading' || this.coop?.guest) return; // guests never overwrite their own save
+    this.belts?.serialize();
     storage.set(SAVE_KEY, { v: 1, money: Math.round(this.money * 100) / 100, levels: this.levels, stats: this.stats, overflowed: this.overflowed, at: Date.now() });
     this.hasSave = true;
   }
@@ -202,6 +206,7 @@ class Game {
     for (const i of [...this.dyn.settled, ...this.dyn.live]) this.dyn.free(i);
     this.machine.setFill(0);
     this.player.hands.length = 0; this.player.bucket.length = 0; this.player.tool = 'hands';
+    this.belts.clear(); this.belts.tuto.done = this.stats.tutoDone = {};
     this._applyUpgrades(); this.shop.drawChalk(this.levels);
     this.story.tide = null; this.story.rain = 0; this.story.apply();
   }
@@ -221,6 +226,7 @@ class Game {
     if (id === 'bucket') { this.player.setTool('bucket'); }
     this.ui.renderShop(id, 'bought'); this.shop.drawChalk(this.levels); this._save();
     if (it.machine && lv === 0) { this.ui.closeShop(); setTimeout(() => this.story.machineIntro(id), 250); }
+    if (it.belt) { this.belts.onBuy(id, lv + 1); if (lv === 0) { this.ui.closeShop(); if (this.belts.unlocked()) this.player.setTool('build'); } }
     this.fx.sparkle(SHOP.x, 1.6, SHOP.z - 0.3, 24);
     return true;
   }
@@ -497,6 +503,7 @@ class Game {
     this.field.update(dt, this.camera.position, this.fx); this.machine.jarFill.update(this.camera.position);
     this.slides.update(dt);
     this.machines.update(dt);
+    this.belts.update(dt);
     if (this.state === 'menu') this.story.update(dt);
     this.machine.update(dt, this.dyn, this.t);
     this.dyn.update(dt, { belt: this.machine.belt });

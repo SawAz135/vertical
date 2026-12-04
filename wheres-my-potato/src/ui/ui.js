@@ -80,7 +80,7 @@ export class UI {
     const T = p.tool, bhOn = T === 'blackhole', cap = bhOn ? Infinity : T === 'bucket' ? p.bucketCap() : T === 'vacuum' ? p.gad.tankCap() : T === 'cannon' ? Math.max(1, p.carried()) : p.handCap();
     const n = bhOn ? p.bh.count : T === 'bucket' ? p.bucket.length : T === 'vacuum' ? p.tank.length : T === 'cannon' ? p.carried() : p.hands.length;
     let unlocked = 0;
-    h.tools.forEach(t => { const on = t.dataset.tool === p.tool, un = p.unlocked(t.dataset.tool); if (un) unlocked++; t.classList.toggle('on', on); t.classList.toggle('locked', !un); const b = t.querySelector('i'); const txt = on ? (bhOn ? '∞ ' + bhFmt(p.bh.count) : `${n}/${cap}`) : ''; if (b.textContent !== txt) b.textContent = txt; t.classList.toggle('full', on && n >= cap && cap > 0); });
+    h.tools.forEach(t => { const on = t.dataset.tool === p.tool, un = p.unlocked(t.dataset.tool); if (un) unlocked++; t.classList.toggle('on', on); t.classList.toggle('locked', !un); const b = t.querySelector('i'); const txt = on ? (bhOn ? '∞ ' + bhFmt(p.bh.count) : T === 'build' ? Math.floor(g.belts.freeMeters()) + ' m' : `${n}/${cap}`) : ''; if (b.textContent !== txt) b.textContent = txt; t.classList.toggle('full', on && T !== 'build' && n >= cap && cap > 0); });
     h.toolsBox.classList.toggle('solo', unlocked <= 1);
     // prompt + crosshair
     if (p.prompt !== this._lastPrompt) { this._lastPrompt = p.prompt; h.prompt.textContent = p.prompt; h.prompt.classList.toggle('on', !!p.prompt); }
@@ -161,20 +161,14 @@ export class UI {
   renderShop(flashId, kind) {
     const g = this.g; $('.shop-money').textContent = fmtMoney(g.money);
     const grid = $('.shop-grid'); grid.innerHTML = '';
-    {
-      const ok = g.stats.jar >= 500, d = document.createElement('div'); d.className = 'item sale' + (ok ? '' : ' locked'); d.style.setProperty('--i', 0);
-      d.innerHTML = `<div class="it-head"><div class="it-ico">⭐</div><div><div class="it-cat">Prestige · ★ ${g.stats.prestige || 0}</div><div class="it-name">La Grande Vente</div></div></div>
-        <div class="it-desc">${ok ? `La friterie rachète <b>tout le bocal</b> (${g.stats.jar.toLocaleString('fr-FR')} patates) : <b>+${fmtMoney(g.saleBonus())}</b> et <b>+25 %</b> de gains pour toujours. Le bocal repart à zéro.` : `Remplis le bocal avec au moins <b>500 patates</b> (${g.stats.jar}/500) pour débloquer la vente à la friterie.`}</div>
-        <button class="it-buy ${ok ? '' : 'poor'}">${ok ? 'Tout vendre !' : '🔒 Pas encore'}</button>`;
-      d.querySelector('.it-buy').addEventListener('click', () => g.grandSale());
-      grid.appendChild(d);
-    }
-    // machines first once the story has opened the aisle
-    const list = ITEMS.filter(it => !it.machine || (g.stats.story || 0) >= 2).sort((a, b) => (b.machine ? 1 : 0) - (a.machine ? 1 : 0));
+    // belt machines appear once the player owns some belt (fryers once they own an oven)
+    const beltOk = it => it.id === 'tapis' || (g.level('tapis') > 0 && (it.id !== 'fryer' || g.level('oven') > 0));
+    const rank = it => it.machine ? 2 : it.belt ? 1 : 0;
+    const list = ITEMS.filter(it => (!it.machine || (g.stats.story || 0) >= 2) && (!it.belt || beltOk(it))).sort((a, b) => rank(b) - rank(a));
     list.forEach((it, idx) => {
       const lv = g.level(it.id), cur = it.levels[lv], next = it.levels[lv + 1];
-      const d = document.createElement('div'); d.className = 'item' + (it.machine ? ' machine' : ''); d.style.setProperty('--i', idx);
-      d.innerHTML = `<div class="it-head"><div class="it-ico">${it.icon}</div><div><div class="it-cat${it.machine ? ' mach' : ''}">${it.machine ? 'MACHINE · ' : ''}${it.name}</div><div class="it-name">${next ? next.name : cur.name}</div></div></div>
+      const d = document.createElement('div'); d.className = 'item' + (it.machine ? ' machine' : it.belt ? ' beltit' : ''); d.style.setProperty('--i', idx);
+      d.innerHTML = `<div class="it-head"><div class="it-ico">${it.icon}</div><div><div class="it-cat${it.machine ? ' mach' : it.belt ? ' belt' : ''}">${it.machine ? 'MACHINE · ' : it.belt ? 'TAPIS · ' : ''}${it.name}</div><div class="it-name">${next ? next.name : cur.name}</div></div></div>
         <div class="it-lv">${it.levels.slice(1).map((_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</div>
         <div class="it-desc">${next ? next.desc : 'Niveau maximum atteint. ' + cur.desc}</div>
         <button class="it-buy ${next ? (g.money >= next.price ? '' : 'poor') : 'max'}">${next ? `Acheter · ${fmtMoney(next.price)}` : '★ MAX'}</button>`;

@@ -81,6 +81,63 @@ export const ITEMS = [
     { name: 'Dirigeable géant', price: 45000, desc: '2 200 patates par largage. Gérard Airlines, la classe.' },
     { name: 'Zeppelin royal', price: 130000, desc: '5 500 patates par largage. Il y a un piano à bord.' },
   ] },
+  // ---- TAPIS ROULANTS & machines de tapis (everything happens on the belts) ----
+  { id: 'tapis', icon: '🛤️', name: 'Tapis roulant', belt: true, levels: [
+    { name: 'Aucun', price: 0, m: 0, desc: '' },
+    { name: '8 m de tapis', price: 120, m: 8, desc: 'Pose-le où tu veux avec la clé 🔧, étire-le en marchant, relie-le au bac. Verse tes patates dessus : il livre tout seul.' },
+    { name: '16 m de tapis', price: 300, m: 16, desc: 'Deux fois plus de tapis. Tu peux en poser plusieurs, sur des étages superposés.' },
+    { name: '28 m de tapis', price: 700, m: 28, desc: 'Une vraie chaîne de production entière.' },
+    { name: '44 m de tapis', price: 1500, m: 44, desc: 'Des tapis qui serpentent dans les dunes.' },
+    { name: '64 m de tapis', price: 3000, m: 64, desc: 'Plusieurs chaînes en parallèle.' },
+    { name: '90 m de tapis', price: 6000, m: 90, desc: 'Une autoroute à patates.' },
+    { name: '130 m de tapis', price: 11000, m: 130, desc: 'Le désert entier devient ton usine à ciel ouvert.' },
+  ] },
+  { id: 'hopper', icon: '🏗️', name: 'Automatisation', belt: true, levels: [
+    { name: 'Aucune', price: 0, n: 0, rate: 0, desc: '' },
+    { name: 'Trémie automatique', price: 1500, n: 1, rate: 0.7, desc: 'Se pose SUR un tapis. Une roue à godets creuse le désert toute seule et remplit le tapis : ta chaîne tourne SANS TOI.' },
+    { name: 'Trémie rapide', price: 5000, n: 1, rate: 1.4, desc: 'La roue tourne deux fois plus vite : 1,4 patate par seconde.' },
+    { name: '2 trémies turbo', price: 14000, n: 2, rate: 2.0, desc: 'Une 2e trémie pour une autre chaîne, et 2 patates/s chacune.' },
+    { name: '3 méga-trémies', price: 40000, n: 3, rate: 3.0, desc: 'Trois trémies à 3 patates/s. Une vraie usine automatique.' },
+  ] },
+  { id: 'washer', icon: '🧽', name: 'Laveuse à brosses', belt: true, levels: [
+    { name: 'Aucune', price: 0, desc: '' },
+    { name: 'Laveuse à brosses', price: 400, desc: 'Se pose SUR un tapis. Des brosses rotatives et des jets d’eau : chaque patate lavée vaut ×1,3.' },
+    { name: '2e laveuse', price: 2600, desc: 'Une deuxième laveuse pour une autre chaîne.' },
+  ] },
+  { id: 'cutter', icon: '🔪', name: 'Coupe-frites', belt: true, levels: [
+    { name: 'Aucun', price: 0, desc: '' },
+    { name: 'Coupe-frites', price: 900, desc: 'Une guillotine à grille qui tranche les patates en frites blanches. ⚠️ Les frites CRUES ne peuvent pas tomber dans le bac : il faut les cuire !' },
+    { name: '2e coupe-frites', price: 5000, desc: 'Pour une deuxième chaîne de frites.' },
+  ] },
+  { id: 'oven', icon: '♨️', name: 'Grand four', belt: true, levels: [
+    { name: 'Aucun', price: 0, desc: '' },
+    { name: 'Grand four', price: 2500, desc: 'Un tunnel de cuisson sur le tapis. Installe-y des FRITEUSES : les frites en ressortent dorées, ×5 !' },
+    { name: '2e grand four', price: 15000, desc: 'Un deuxième four.' },
+  ] },
+  { id: 'fryer', icon: '🧺', name: 'Friteuse', belt: true, levels: [
+    { name: 'Aucune', price: 0, desc: '' },
+    { name: '1 friteuse', price: 600, desc: 'Se visse DANS un grand four (3 max par four). Chaque friteuse cuit une portion à la fois.' },
+    { name: '2 friteuses', price: 1200, desc: 'Deux portions cuisent en même temps.' },
+    { name: '3 friteuses', price: 2200, desc: 'Le four tourne à plein régime.' },
+    { name: '4 friteuses', price: 3000, desc: 'De quoi commencer un deuxième four.' },
+    { name: '5 friteuses', price: 4200, desc: 'L’huile ne refroidit jamais.' },
+    { name: '6 friteuses', price: 5500, desc: 'Deux fours complets. Odeur de frites sur tout le désert.' },
+  ] },
+  { id: 'salt', icon: '🧂', name: 'Salière géante', belt: true, levels: [
+    { name: 'Aucune', price: 0, desc: '' },
+    { name: 'Salière géante', price: 3500, desc: 'Une salière de 2 m qui se penche et secoue au-dessus du tapis : ×1,5 sur tout ce qui passe.' },
+    { name: '2e salière', price: 14000, desc: 'Pour une deuxième chaîne.' },
+  ] },
+  { id: 'packer', icon: '🍟', name: 'Emballeuse à cornets', belt: true, levels: [
+    { name: 'Aucune', price: 0, desc: '' },
+    { name: 'Emballeuse à cornets', price: 6000, desc: 'Roule un cornet en papier et y verse les frites CUITES : ×2. À placer après le four.' },
+    { name: '2e emballeuse', price: 24000, desc: 'Pour une deuxième chaîne.' },
+  ] },
+  { id: 'sauce', icon: '🥫', name: 'Canon à sauce', belt: true, levels: [
+    { name: 'Aucun', price: 0, desc: '' },
+    { name: 'Canon à sauce', price: 9000, desc: 'Deux tourelles, ketchup et mayo, visent et tirent sur chaque portion : ×1,5.' },
+    { name: '2e canon', price: 36000, desc: 'Pour une deuxième chaîne.' },
+  ] },
   { id: 'contract', icon: '📜', name: 'Contrat', levels: [
     { name: 'Vente au marché', price: 0, mult: 1, desc: 'Prix normal.' },
     { name: 'Contrat friterie', price: 1600, mult: 1.5, desc: 'La friterie du village paie 50 % de plus.' },
@@ -142,7 +199,7 @@ export class Shop {
     x.font = '28px "Comic Sans MS", "Segoe Print", cursive'; x.textAlign = 'left';
     let y = 130;
     for (const it of ITEMS) {
-      if (it.machine) continue;
+      if (it.machine || it.belt) continue;
       const lv = levels[it.id] || 0, next = it.levels[lv + 1];
       x.fillStyle = '#f1f1e8'; x.fillText(`${it.name}`, 34, y);
       x.textAlign = 'right'; x.fillStyle = next ? '#f6d78a' : '#8fd18f'; x.fillText(next ? `${next.price} ₣` : 'MAX', w - 34, y); x.textAlign = 'left';

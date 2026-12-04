@@ -8,7 +8,7 @@ const KEYMAP = {
   Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint', ControlLeft: 'crouch', KeyC: 'crouch',
   KeyE: 'interact', KeyF: 'flashlight', KeyR: 'inspect', KeyG: 'drop', KeyV: 'pocket', KeyX: 'mark', KeyP: 'photo', Tab: 'notebook', KeyJ: 'notebook',
   Escape: 'pause', Enter: 'confirm', KeyT: 'chat',
-  Digit1: 'tool1', Digit2: 'tool2', Digit3: 'tool3', Digit4: 'tool4', Digit5: 'tool5', Digit6: 'tool6', Digit7: 'tool7',
+  Digit1: 'tool1', Digit2: 'tool2', Digit3: 'tool3', Digit4: 'tool4', Digit5: 'tool5', Digit6: 'tool6', Digit7: 'tool7', PageUp: 'bUp', PageDown: 'bDown', NumpadAdd: 'bUp', NumpadSubtract: 'bDown',
 };
 
 class Input {
