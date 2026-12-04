@@ -94,7 +94,7 @@ class SupabaseTransport {
 
 export class Net extends Emitter {
   constructor() {
-    super(); this.active = false; this.id = storage.get('wmp.netid') || uid(); storage.set('wmp.netid', this.id);
+    super(); this.active = false; this.id = (() => { try { let v = sessionStorage.getItem('wmp.netid'); if (!v) { v = uid(); sessionStorage.setItem('wmp.netid', v); } return v; } catch { return uid(); } })(); // one id per tab
     this.members = []; this.isHost = false; this.room = null; this.since = Date.now();
   }
   transport(kind) { return kind === 'local' ? new LocalTransport() : new SupabaseTransport(); }
