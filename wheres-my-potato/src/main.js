@@ -169,6 +169,7 @@ class Game {
     if (this.bookSharp) { this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); this.renderer.setSize(innerWidth, innerHeight); return; } // keep the backdrop buffers
     this.renderer.setPixelRatio(pr); this.renderer.setSize(innerWidth, innerHeight);
     this.composer?.setPixelRatio(pr); this.composer?.setSize(innerWidth, innerHeight);
+    if (this.grade) { const U = this.grade.uniforms; U.uTexel.value.set(1 / (innerWidth * pr), 1 / (innerHeight * pr)); U.uSharp.value = (q.sharp ?? 0.4) + (1 - (this.renderScale || 1)) * 0.8; }
   }
   _applyQuality() {
     const q = settings.q; this.bloom.enabled = q.bloom;
@@ -179,7 +180,9 @@ class Game {
     if (this.field.sun.shadow.mapSize.x !== q.shadowMap) { this.field.sun.shadow.mapSize.set(q.shadowMap, q.shadowMap); this.field.sun.shadow.map?.dispose(); this.field.sun.shadow.map = null; }
     this.field.q = Object.assign({}, this.field.q, { potatoRadius: q.potatoRadius, nearLod: q.nearLod, shadows: q.shadows });
     this.field.carpet?.setQuality(q);
-    this.scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => (m.needsUpdate = true)); });
+    // anisotropic filtering: ground, belts, wood and potato textures stay sharp at grazing angles
+    const an = Math.min(q.aniso || 1, this.renderer.capabilities.getMaxAnisotropy());
+    this.scene.traverse(o => { if (o.material) [].concat(o.material).forEach(m => { m.needsUpdate = true; for (const k of ['map', 'normalMap', 'roughnessMap', 'bumpMap']) if (m[k] && m[k].anisotropy !== an) { m[k].anisotropy = an; m[k].needsUpdate = true; } }); });
     this._resize();
   }
 
@@ -600,17 +603,32 @@ class Game {
   }
   _adaptive(dt) {
     if (!settings.v.adaptiveResolution) { if (this.renderScale !== 1) { this.renderScale = 1; this._resize(); } return; }
-    // react within ~half a second to a sustained drop below 50 fps, climb back slowly
-    if (dt > 1 / 50) { this.slow += dt; this.fast = 0; } else if (dt < 1 / 57) { this.fast += dt; this.slow = Math.max(0, this.slow - dt * 0.5); }
-    if (this.slow > 0.5 && this.renderScale > 0.5) { this.renderScale = Math.max(0.5, this.renderScale - 0.08); this.slow = 0; this._resize(); }
-    // already at the lowest resolution and still slow for 3 s: one quality step down (lighter
-    // potato carpet, no shadows / glow on low) and back to full resolution
-    else if (this.slow > 3 && this.state === 'play') {
-      const order = ['ultra', 'high', 'medium', 'low'], k = order.indexOf(settings.v.quality);
-      this.slow = 0;
-      if (k >= 0 && k < order.length - 1) { settings.set('quality', order[k + 1]); this.renderScale = 0.8; this._resize(); this.ui?.toast('⚙️ Qualité ajustée pour rester fluide'); }
+    if (this.state !== 'play' && this.state !== 'cine') { this.slow = 0; this.fast = 0; return; } // menus/pauses don't count
+    const STEPS = [1, 0.85, 0.72, 0.6, 0.5], order = ['ultra', 'high', 'medium', 'low'];
+    this.adCool = Math.max(0, (this.adCool || 0) - dt); this.goodT = this.goodT || 0;
+    // sustained frames under 50 fps: lower the internal resolution one notch (never twice within
+    // 1.5 s, so buffers are not reallocated in a burst); smooth frames slowly win it back
+    if (dt > 1 / 50) { this.slow += dt; this.fast = 0; this.goodT = 0; } else if (dt < 1 / 57) { this.fast += dt; this.goodT += dt; this.slow = Math.max(0, this.slow - dt * 0.5); }
+    const k = STEPS.indexOf(this.renderScale) < 0 ? 0 : STEPS.indexOf(this.renderScale);
+    if (this.slow > 0.6 && this.adCool <= 0 && k < STEPS.length - 1) { this.renderScale = STEPS[k + 1]; this.slow = 0; this.adCool = 1.5; this._resize(); }
+    // at the lowest resolution and still slow: one quality level down, back to sharp resolution.
+    // If a level climbed back up fails again, it stays locked for the session (no ping-pong).
+    else if (this.slow > 3 && k === STEPS.length - 1) {
+      const qi = order.indexOf(settings.v.quality); this.slow = 0;
+      if (qi >= 0 && qi < order.length - 1) {
+        if (this.climbT && performance.now() - this.climbT < 20000) this.qLock = settings.v.quality;
+        settings.set('quality', order[qi + 1]); this.renderScale = STEPS[1]; this._resize(); this.adCool = 3; this.ui?.toast('⚙️ Qualité ajustée pour rester fluide');
+      }
     }
-    if (this.fast > 4 && this.renderScale < 1) { this.renderScale = Math.min(1, this.renderScale + 0.04); this.fast = 0; this._resize(); }
+    if (this.fast > 4 && k > 0 && this.adCool <= 0) { this.renderScale = STEPS[k - 1]; this.fast = 0; this.adCool = 1.5; this._resize(); }
+    // a full minute of perfectly smooth play at full resolution below the device's best level:
+    // try one level higher again (the game always looks for the maximum the device can hold)
+    const qi = order.indexOf(settings.v.quality), best = order.indexOf(this.qBest || settings.v.quality);
+    if (!this.qBest || qi < best) this.qBest = settings.v.quality;
+    if (this.goodT > 60 && k === 0 && qi > 0 && order[qi - 1] !== this.qLock && !this.climbDone?.[qi - 1]) {
+      this.goodT = 0; (this.climbDone ||= {})[qi - 1] = 1; this.climbT = performance.now();
+      settings.set('quality', order[qi - 1]); this.ui?.toast('✨ Graphismes augmentés : ton appareil tient le coup !');
+    }
   }
 }
 
