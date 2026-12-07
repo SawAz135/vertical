@@ -614,12 +614,15 @@ class Game {
     this.adCool = Math.max(0, (this.adCool || 0) - dt); this.goodT = this.goodT || 0;
     // sustained frames under 50 fps: lower the internal resolution one notch (never twice within
     // 1.5 s, so buffers are not reallocated in a burst); smooth frames slowly win it back
-    if (dt > 1 / 50) { this.slow += dt; this.fast = 0; this.goodT = 0; } else if (dt < 1 / 57) { this.fast += dt; this.goodT += dt; this.slow = Math.max(0, this.slow - dt * 0.5); }
+    // reacts fast: under ~52 fps the slowness accumulates (twice as fast under 35 fps), and the
+    // first seconds of play settle quickly on the right level instead of stuttering for long
+    this.playT = (this.playT || 0) + dt; const early = this.playT < 6;
+    if (dt > 1 / 52) { this.slow += dt > 1 / 35 ? dt * 2 : dt; this.fast = 0; this.goodT = 0; } else if (dt < 1 / 57) { this.fast += dt; this.goodT += dt; this.slow = Math.max(0, this.slow - dt * 0.5); }
     const k = STEPS.indexOf(this.renderScale) < 0 ? 0 : STEPS.indexOf(this.renderScale);
-    if (this.slow > 0.6 && this.adCool <= 0 && k < STEPS.length - 1) { this.renderScale = STEPS[k + 1]; this.slow = 0; this.adCool = 1.5; this._resize(); }
+    if (this.slow > 0.35 && this.adCool <= 0 && k < STEPS.length - 1) { this.renderScale = STEPS[Math.min(STEPS.length - 1, k + (dt > 1 / 30 ? 2 : 1))]; this.slow = 0; this.adCool = early ? 0.4 : 0.9; this._resize(); }
     // at the lowest resolution and still slow: one quality level down, back to sharp resolution.
     // If a level climbed back up fails again, it stays locked for the session (no ping-pong).
-    else if (this.slow > 3 && k === STEPS.length - 1) {
+    else if (this.slow > (early ? 0.8 : 1.6) && k === STEPS.length - 1) {
       const qi = order.indexOf(settings.v.quality); this.slow = 0;
       if (qi >= 0 && qi < order.length - 1) {
         if (this.climbT && performance.now() - this.climbT < 20000) this.qLock = settings.v.quality;

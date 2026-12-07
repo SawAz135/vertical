@@ -118,7 +118,8 @@ function procMaterial(key, placementGLSL, uniforms, hq) {
 }
 function potatoGeo(detail) {
   // merged icosphere so the deformation keeps a watertight surface
-  const g = new THREE.IcosahedronGeometry(1, detail), pos = g.attributes.position, map = new Map(), verts = [], idx = [];
+  // detail -1: an octahedron (6 vertices) for far rings, where a potato covers a few pixels
+  const g = detail < 0 ? new THREE.OctahedronGeometry(1, 0) : new THREE.IcosahedronGeometry(1, detail), pos = g.attributes.position, map = new Map(), verts = [], idx = [];
   for (let i = 0; i < pos.count; i++) {
     const key = `${pos.getX(i).toFixed(4)},${pos.getY(i).toFixed(4)},${pos.getZ(i).toFixed(4)}`;
     let j = map.get(key); if (j === undefined) { j = verts.length / 3; verts.push(pos.getX(i), pos.getY(i), pos.getZ(i)); map.set(key, j); }
@@ -244,7 +245,7 @@ export class PotatoCarpet {
         for (let k = 0; k < 4; k++) L.strips.push(strip(L, U, 'carpet', false, 0, 1, false));
         // the layer underneath, staggered half a cell: fills every gap at your feet (light mesh, mostly hidden)
         L.strips.push(strip(L, Object.assign({}, U, { uL0: { value: 1 } }), 'carpet', false, 0, 1, true));
-      } else for (let k = 0; k < 4; k++) L.strips.push(strip(L, U, 'carpet', false, 0, 1, false));
+      } else for (let k = 0; k < 4; k++) L.strips.push(strip(L, U, 'carpet', false, l >= 2 ? -1 : 0, 1, false)); // 20 m+: half the vertex work
     }
     this.setQuality(q);
     // fine support floor over the diggable area: follows the holes (the coarse far floor is cut out there)

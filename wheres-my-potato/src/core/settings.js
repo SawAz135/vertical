@@ -2,10 +2,10 @@ import { storage, Emitter, isTouch } from './util.js';
 
 // Quality presets (applied in main.js / field.js). Field potato count scales with quality.
 export const QUALITY = {
-  low:    { carpet: 150, carpet2: 2, pixelRatio: 1.0, shadows: true, shadowMap: 2048, bloom: true, potatoRadius: 30, nearLod: 6,  field: 40000, grass: 2500, jarMax: 7000, antialias: true, msaa: 2, shadowEvery: 2, bloomScale: 0.45, shadowSoft: false, aniso: 8, sharp: 0.5, rtx: 6 },
-  medium: { carpet: 175, carpet2: 3, pixelRatio: 1.5, shadows: true,  shadowMap: 2048, bloom: true,  potatoRadius: 32, nearLod: 6,  field: 50000, grass: 3500, jarMax: 8000, antialias: true, shadowEvery: 2, bloomScale: 0.5, shadowSoft: false, aniso: 8, sharp: 0.5, rtx: 8 },
-  high:   { carpet: 210, carpet2: 4, pixelRatio: 1.5, shadows: true,  shadowMap: 2048, bloom: true,  potatoRadius: 45, nearLod: 9,  field: 80000, grass: 7000, jarMax: 9000, antialias: true, shadowEvery: 1, bloomScale: 0.75, shadowSoft: true, aniso: 16, sharp: 0.45, rtx: 10 },
-  ultra:  { carpet: 270, carpet2: 6, pixelRatio: 2.0, shadows: true,  shadowMap: 4096, bloom: true,  potatoRadius: 70, nearLod: 14, field: 120000, grass: 12000, jarMax: 11000, antialias: true, shadowEvery: 1, bloomScale: 1, shadowSoft: true, aniso: 16, sharp: 0.4, rtx: 14 },
+  low:    { carpet: 140, carpet2: 1, pixelRatio: 1.0, shadows: true, shadowMap: 2048, bloom: true, potatoRadius: 30, nearLod: 6,  field: 40000, grass: 2500, jarMax: 7000, antialias: true, msaa: 2, shadowEvery: 2, bloomScale: 0.45, shadowSoft: false, aniso: 8, sharp: 0.5, rtx: 6 },
+  medium: { carpet: 165, carpet2: 2, pixelRatio: 1.5, shadows: true,  shadowMap: 2048, bloom: true,  potatoRadius: 32, nearLod: 6,  field: 50000, grass: 3500, jarMax: 8000, antialias: true, shadowEvery: 2, bloomScale: 0.5, shadowSoft: false, aniso: 8, sharp: 0.5, rtx: 8 },
+  high:   { carpet: 200, carpet2: 2, pixelRatio: 1.5, shadows: true,  shadowMap: 2048, bloom: true,  potatoRadius: 45, nearLod: 9,  field: 80000, grass: 7000, jarMax: 9000, antialias: true, shadowEvery: 1, bloomScale: 0.75, shadowSoft: true, aniso: 16, sharp: 0.45, rtx: 10 },
+  ultra:  { carpet: 250, carpet2: 3, pixelRatio: 2.0, shadows: true,  shadowMap: 4096, bloom: true,  potatoRadius: 70, nearLod: 14, field: 120000, grass: 12000, jarMax: 11000, antialias: true, shadowEvery: 1, bloomScale: 1, shadowSoft: true, aniso: 16, sharp: 0.4, rtx: 14 },
 };
 
 // graphics start at the MAXIMUM the device can plausibly hold: computers in ULTRA, phones and
