@@ -76,7 +76,7 @@ export class Coop {
       if ((g.levels[d.id] || 0) < d.lv) {
         g.levels[d.id] = d.lv; g.money -= d.price; g._applyUpgrades(); g.shop.drawChalk(g.levels); if (g.ui.shopOpen) g.ui.renderShop(); g.ui.toast(`🛒 ${this.remotes.get(from)?.name || 'Un coéquipier'} a acheté une amélioration`);
         // a new giant machine arrives for EVERYONE with its cinematic
-        if (d.lv === 1 && g.shopItem?.(d.id)?.machine && g.state === 'play' && !g.story.cine.active) setTimeout(() => g.story.machineIntro(d.id), 250);
+        if (d.lv === 1 && g.shopItem?.(d.id)?.machine) this._together(() => g.story.machineIntro(d.id));
         if (g.belts) g.belts._hudDirty = true;
       }
       return;
@@ -109,16 +109,24 @@ export class Coop {
     const B = this.g.belts; if (!B) return; const live = B.belts.filter(b => !b.dying);
     for (let k = 0; k < d.length; k += 3) { const bt = live[d[k]]; if (!bt) continue; const it = B.makeItem(d[k + 2]); it.s = Math.min(bt.len - 0.05, d[k + 1]); it.hop = 0.9; bt.insert(it); }
   }
+  // a shared cinematic starts as soon as this player can watch it: after the current one,
+  // and even from the pause menu (the menu closes, the whole team watches together)
+  _together(fn, tries = 0) {
+    const g = this.g;
+    if (tries > 60) return;
+    const busy = g.story.cine.active || (g.state !== 'play' && g.state !== 'pause');
+    if (busy) { setTimeout(() => this._together(fn, tries + 1), 500); return; }
+    if (g.state === 'pause') g.resume();
+    g.ui.closeShop?.();
+    try { fn(); } catch (e) { console.error(e); }
+  }
   _cine(d) {
     const g = this.g, S = g.story; if (net.isHost) return;
-    const run = () => {
-      if (S.cine.active) { setTimeout(run, 600); return; }
-      if (g.state !== 'play') { setTimeout(run, 800); return; }
+    this._together(() => {
       if (d.k === 'finale') { if (S.ch < 6) { S.ch = 5; S.cool = 30; S.finale(); } return; }
       const n = +d.k.slice(2); if (!(n >= 1 && n <= 4) || S.ch >= n) return;
       S.ch = n - 1; S.apply(); S.cool = 25; S[d.k]();
-    };
-    run();
+    });
   }
   _snapshot(full) {
     const g = this.g, db = g.field.db;

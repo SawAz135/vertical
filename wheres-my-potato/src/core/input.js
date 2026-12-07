@@ -53,7 +53,7 @@ class Input {
     if (touchRoot) this._buildTouch(touchRoot);
   }
   onLock(f) { this.listeners.push(f); }
-  lock() { if (this.touch) return; try { const p = this.canvas.requestPointerLock?.({ unadjustedMovement: true }); p?.catch?.(() => this.canvas.requestPointerLock()); } catch { /* ignored */ } }
+  lock() { if (this.touch) return; try { const p = this.canvas.requestPointerLock?.({ unadjustedMovement: true }); p?.catch?.(() => { try { this.canvas.requestPointerLock()?.catch?.(() => {}); } catch { /* needs a click */ } }); } catch { /* ignored */ } }
   unlock() { if (document.pointerLockElement) document.exitPointerLock(); }
 
   _buildTouch(root) {
