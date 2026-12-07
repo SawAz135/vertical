@@ -38,7 +38,7 @@ export const ITEMS = [
     { name: 'Aucun', price: 0, cap: 0, range: 0, rate: 0, desc: 'Pas d’aspirateur.' },
     { name: 'Aspirateur de jardin', price: 480, cap: 45, range: 5, rate: 16, desc: 'Aspire les patates jusqu’à 5 m dans un réservoir de 45. Outil 3.' },
     { name: 'Aspirateur industriel', price: 1900, cap: 110, range: 8, rate: 32, desc: '8 m de portée, 110 patates, deux fois plus vite.' },
-    { name: 'Trou noir portatif', price: 6800, cap: 260, range: 12, rate: 60, desc: '12 m, 260 patates. Ne pas pointer vers Gérard.' },
+    { name: 'Trou noir portatif', price: 6800, cap: 260, range: 12, rate: 60, desc: 'Avale 500 MILLIONS de patates par seconde. Ne pas pointer vers Gérard.' },
   ] },
   { id: 'cannon', icon: '💥', name: 'Canon à patates', levels: [
     { name: 'Aucun', price: 0, power: 0, rate: 0, desc: 'Pas de canon.' },

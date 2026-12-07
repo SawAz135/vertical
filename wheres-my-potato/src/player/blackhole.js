@@ -7,13 +7,13 @@ import { audio } from '../audio/audio.js';
 
 // =====================================================================================
 // THE BLACK HOLE (secret: type 290925) — held between both hands, infinite capacity.
-// It swallows 100 000 potatoes per second, smoothly: the count is a continuous flow, and
+// It swallows 500 000 000 potatoes per second, smoothly: the count is a continuous flow, and
 // what you SEE is a bounded stream (a pooled instanced mesh of potatoes spiralling in,
 // stretched as they cross the event horizon) + real field potatoes vanishing + the pile
 // caving in where it sucks. Nothing scales with the number swallowed, so it never lags.
 // At the bin it pours everything back out at the same rate (money + jar), same trick.
 // =====================================================================================
-export const BH_RATE = 100000;
+export const BH_RATE = 500_000_000; // 500 millions par seconde
 const POOL = 420;
 const _v = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3();
 
@@ -92,7 +92,7 @@ export class BlackHole {
     if (!P.prompt) P.prompt = use ? `🕳️ ${fmt(this.count)} avalées…` : '🕳️ Trou noir : maintenir pour tout avaler';
     if (!use) return;
     this.pow = 1;
-    // the flow: exactly 100 000 / s, carried over between frames
+    // the flow: exactly 500 000 000 / s, carried over between frames
     this.acc += BH_RATE * dt; const n = Math.floor(this.acc); this.acc -= n;
     this.count += n; g.stats.picked += n;
     const cam = P.cam, fwd = cam.getWorldDirection(_d);
