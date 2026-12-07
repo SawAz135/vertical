@@ -61,7 +61,7 @@ class Game {
     const canvas = document.getElementById('game');
     // no MSAA on the canvas: the scene is drawn into the composer's targets, which carry the MSAA
     // (a multisampled canvas only cost memory and bandwidth here, without smoothing anything)
-    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, desynchronized: true });
     r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.04;
     r.shadowMap.enabled = q.shadows; r.shadowMap.type = q.shadowSoft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     setAniso(r);
@@ -123,7 +123,7 @@ class Game {
     this.dyn.onRestore = i => { const j = this.dyn.fieldId[i], d = this.dyn.db; this.field.restore(j, d.px[i], d.py[i] - d.radius(i) * 0.35, d.pz[i], d.quat(i, new THREE.Quaternion())); this.dyn.free(i); };
     this.player.vm.visible = false;
     // ---- post-processing ----
-    this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: q.antialias ? 4 : 0 }));
+    this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: q.msaa ?? (q.antialias ? 4 : 0) }));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.42, 0.6, 0.82);
     { // the glow is soft by nature: render its blur chain at a fraction of the screen resolution
@@ -177,7 +177,7 @@ class Game {
     const q = settings.q; this.bloom.enabled = q.bloom;
     this.renderer.shadowMap.enabled = q.shadows; this.field.sun.castShadow = q.shadows;
     this.renderer.shadowMap.type = q.shadowSoft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-    const ms = q.antialias ? 4 : 0;
+    const ms = q.msaa ?? (q.antialias ? 4 : 0);
     for (const rt of [this.composer.renderTarget1, this.composer.renderTarget2]) if (rt.samples !== ms) { rt.samples = ms; rt.dispose(); }
     if (this.field.sun.shadow.mapSize.x !== q.shadowMap) { this.field.sun.shadow.mapSize.set(q.shadowMap, q.shadowMap); this.field.sun.shadow.map?.dispose(); this.field.sun.shadow.map = null; }
     this.field.q = Object.assign({}, this.field.q, { potatoRadius: q.potatoRadius, nearLod: q.nearLod, shadows: q.shadows });
