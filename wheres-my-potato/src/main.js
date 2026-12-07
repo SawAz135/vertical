@@ -5,6 +5,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { RtxPass } from './gfx/rtx.js';
 import { GradeShader } from './gfx/grade.js';
 import { settings } from './core/settings.js';
 import { input } from './core/input.js';
@@ -123,8 +124,10 @@ class Game {
     this.dyn.onRestore = i => { const j = this.dyn.fieldId[i], d = this.dyn.db; this.field.restore(j, d.px[i], d.py[i] - d.radius(i) * 0.35, d.pz[i], d.quat(i, new THREE.Quaternion())); this.dyn.free(i); };
     this.player.vm.visible = false;
     // ---- post-processing ----
-    this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: q.msaa ?? (q.antialias ? 4 : 0) }));
+    // the scene target keeps its depth as a texture (resolved from MSAA) for the RTX pass
+    this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: q.msaa ?? (q.antialias ? 4 : 0), depthTexture: new THREE.DepthTexture(innerWidth, innerHeight) }));
     this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.rtx = new RtxPass(this.camera); this.composer.addPass(this.rtx);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.42, 0.6, 0.82);
     { // the glow is soft by nature: render its blur chain at a fraction of the screen resolution
       const bs = this.bloom.setSize.bind(this.bloom);
@@ -133,7 +136,7 @@ class Game {
     this.composer.addPass(this.bloom); this.composer.addPass(this.player.bh.pass); this.composer.addPass(new OutputPass());
     this.grade = new ShaderPass(GradeShader); this.composer.addPass(this.grade);
     this._applyQuality();
-    settings.on('change', k => { if (k === 'quality') this._applyQuality(); });
+    settings.on('change', k => { if (k === 'quality' || k === 'rtx') this._applyQuality(); });
     // ---- save ----
     this.ui.progress(0.85, 'Remplissage du bocal…'); await tick();
     this._load();
@@ -175,6 +178,7 @@ class Game {
   }
   _applyQuality() {
     const q = settings.q; this.bloom.enabled = q.bloom;
+    if (this.rtx) { this.rtx.enabled = settings.v.rtx !== false && (q.rtx || 0) > 0; this.rtx.setTaps(q.rtx || 6); }
     this.renderer.shadowMap.enabled = q.shadows; this.field.sun.castShadow = q.shadows;
     this.renderer.shadowMap.type = q.shadowSoft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     const ms = q.msaa ?? (q.antialias ? 4 : 0);

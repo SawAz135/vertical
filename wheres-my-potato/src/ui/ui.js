@@ -197,7 +197,7 @@ export class UI {
     sec('Graphismes');
     const q = document.createElement('select'); for (const k of Object.keys(QUALITY)) { const o = document.createElement('option'); o.value = k; o.textContent = { low: 'Basse', medium: 'Moyenne', high: 'Haute', ultra: 'Ultra' }[k]; o.selected = settings.v.quality === k; q.appendChild(o); }
     q.onchange = () => { settings.set('quality', q.value); this.toast('Qualité appliquée (le nombre de patates du champ change au prochain lancement).'); };
-    row('Qualité', q); row('Résolution adaptative', check('adaptiveResolution')); row('Afficher les IPS', check('showFps'));
+    row('Qualité', q); row('Mode RTX (ombres de contact + lumière indirecte)', check('rtx')); row('Résolution adaptative', check('adaptiveResolution')); row('Afficher les IPS', check('showFps'));
     sec('Caméra');
     row('Champ de vision', range('fov', 60, 100, 1)); row('Balancement de tête', range('headBob', 0, 1, 0.05)); row('Tremblements', range('cameraShake', 0, 1, 0.05));
     sec('Contrôles');
