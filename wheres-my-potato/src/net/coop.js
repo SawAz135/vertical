@@ -71,7 +71,7 @@ export class Coop {
     if (t === 'pick') { this.applying = true; for (const j of d.ids) if (j < g.field.db.n && g.field.db.state[j] === 0) g.field.take(j); this.applying = false; return; }
     if (t === 'dump') { this._remoteDump(from, d); return; }
     if (t === 'shot') { const i = g.dyn.spawnRandom(rng((Math.random() * 1e9) | 0), d.p[0], d.p[1], d.p[2]); if (i >= 0) { g.dyn.db.variety[i] = d.k; g.dyn.remote[i] = 1; g.dyn.setFree(i, d.v[0], d.v[1], d.v[2]); audio.cannon({ x: d.p[0], y: d.p[1], z: d.p[2] }); } return; }
-    if (t === 'pay') { g.money += d.v; g.stats.jar += d.n; g.stats.picked += d.n; g.stats.earned += d.v; g.ui.gain(d.v); if (d.gold) g.ui.toast('✨ Un coéquipier a trouvé une patate dorée !', 'gold'); g._milestones?.(); return; }
+    if (t === 'pay') { g.money += d.v; g.stats.jar += d.n; g.stats.earned += d.v; g.ui.gain(d.v); if (d.gold) g.ui.toast('✨ Un coéquipier a trouvé une patate dorée !', 'gold'); g._milestones?.(); return; }
     if (t === 'buy') {
       if ((g.levels[d.id] || 0) < d.lv) {
         g.levels[d.id] = d.lv; g.money -= d.price; g._applyUpgrades(); g.shop.drawChalk(g.levels); if (g.ui.shopOpen) g.ui.renderShop(); g.ui.toast(`🛒 ${this.remotes.get(from)?.name || 'Un coéquipier'} a acheté une amélioration`);
@@ -81,6 +81,8 @@ export class Coop {
       }
       return;
     }
+    // team potato counter: every potato picked by anyone counts once for everybody
+    if (t === 'pk') { g.stats.picked = (g.stats.picked || 0) + d.n; this.pkBase = (this.pkBase ?? 0) + d.n; return; }
     if (t === 'blay') { this.applying = true; g.belts?.applyRemote(d.d, d.r); this.applying = false; return; }
     if (t === 'bit') { this._beltItems(d); return; }
     if (t === 'bsync') { if (!net.isHost && from === net.hostId) g.belts?.syncItems(d); return; }
@@ -143,7 +145,9 @@ export class Coop {
   _applySnap(s) {
     const g = this.g, F = g.field, db = F.db;
     g.money = s.money; g.levels = s.levels || {}; g.stats.prestige = s.prestige; g.overflowed = s.over;
-    if (s.picked > (g.stats.picked || 0)) g.stats.picked = s.picked;
+    // the host's counter is the reference; on the first snapshot a guest adopts it exactly
+    if (this.waitingSnap && s.full) { const d0 = s.picked - (g.stats.picked || 0); g.stats.picked = s.picked; this.pkBase = (this.pkBase ?? 0) + d0; }
+    else if (s.picked > (g.stats.picked || 0)) { this.pkBase = (this.pkBase ?? 0) + (s.picked - g.stats.picked); g.stats.picked = s.picked; }
     // conveyors: same belts and machines as the host
     if (s.bl && g.belts) { this.applying = true; g.belts.applyRemote(s.bl, s.blr || 0); this.applying = false; }
     // story: a guest who joins (or missed a beat) jumps silently to the host's chapter
@@ -193,6 +197,9 @@ export class Coop {
     this.flushT -= dt;
     if (this.flushT <= 0) {
       this.flushT = 0.15;
+      // my own new potatoes since the last packet (picks, digging, vacuum, black hole, host machines)
+      const pk = g.stats.picked || 0; if (this.pkBase == null || this.pkBase > pk) this.pkBase = pk;
+      if (pk > this.pkBase) { net.send('pk', { n: pk - this.pkBase }); this.pkBase = pk; }
       if (this.picks.length) { net.send('pick', { ids: this.picks }); this.picks = []; }
       if (this.dumps.length) { net.send('dump', this.beltDumps?.length ? { v: this.dumps, b: this.beltDumps } : { v: this.dumps }); this.dumps = []; this.beltDumps = []; }
       if (this.bitems?.length) { net.send('bit', this.bitems); this.bitems = []; }

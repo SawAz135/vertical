@@ -40,7 +40,7 @@ export function registerPads() {
 export function deliver(g, n, pos, who) {
   if (n <= 0) return;
   const value = n * 1.1 * g.mult();
-  g.money += value; g.stats.jar += n; g.stats.picked += n; g.stats.earned += value; g.stats.machined = (g.stats.machined || 0) + n;
+  g.money += value; g.stats.jar += n; if (!g.coop?.guest) g.stats.picked += n; // in co-op the host's machines count for the team g.stats.earned += value; g.stats.machined = (g.stats.machined || 0) + n;
   g.ui.gain(value); g.machine.setFill(Math.min(JAR_CAP, g.machine.fillUnits + n));
   if (pos) { g.ui.floater(`+${fmt(n)} 🥔 · +${fmt(value)} ₣`, pos, '#ffe08a'); audio.coin(pos, n > 200); }
   g.stats[who] = (g.stats[who] || 0) + n;
