@@ -78,6 +78,21 @@ const FRAG = /* glsl */`
   diffuseColor.rgb = pow(clamp(col, 0.0, 1.5), vec3(2.2));
 }`;
 
+const BUMP = /* glsl */`
+// skin relief: tiny bumps, shallow eyes and lenticels perturb the shading normal (bump from
+// screen-space derivatives: no tangents, no textures, ~3 noise taps)
+{
+  vec3 bn = normalize(BUMPDIR);
+  float bh = wmpNoise(bn * 22.0 + BUMPSEED) * 0.55 + wmpNoise(bn * 47.0 - BUMPSEED) * 0.3
+           - smoothstep(0.7, 0.92, wmpNoise(bn * 9.0 + BUMPSEED * 3.1)) * 1.6;
+  bh *= BUMPAMP;
+  vec3 bp = -vViewPosition; vec3 bsx = dFdx(bp), bsy = dFdy(bp);
+  vec2 bdh = vec2(dFdx(bh), dFdy(bh));
+  vec3 bR1 = cross(bsy, normal), bR2 = cross(normal, bsx);
+  float bdet = dot(bsx, bR1) * faceDirection;
+  vec3 bgrad = sign(bdet) * (bdh.x * bR1 + bdh.y * bR2);
+  normal = normalize(abs(bdet) * normal - bgrad);
+}`;
 function procMaterial(key, placementGLSL, uniforms, hq) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, color: 0xffffff });
   const U = Object.assign({ uPCol: { value: COLS } }, uniforms);
@@ -92,7 +107,10 @@ function procMaterial(key, placementGLSL, uniforms, hq) {
     sh.fragmentShader = def + sh.fragmentShader
       .replace('#include <common>', `#include <common>\n${GLSL_NOISE}\nuniform vec3 uPCol[5]; varying vec3 vPD; varying vec4 vPM;`)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + FRAG)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(0.74, 0.52, smoothstep(0.3, 0.8, wmpNoise(normalize(vPD) * 6.0 + vPM.x)));`);
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\nroughnessFactor = mix(0.74, 0.52, smoothstep(0.3, 0.8, wmpNoise(normalize(vPD) * 6.0 + vPM.x)));`)
+      // relief on the near (HQ) potatoes; contact occlusion also darkens reflections between potatoes
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (hq ? BUMP.replace(/BUMPDIR/g, 'vPD').replace(/BUMPSEED/g, 'vPM.x').replace(/BUMPAMP/g, '0.0035') : ''))
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n{ float cao = clamp(vPM.z, 0.0, 1.0); reflectedLight.indirectSpecular *= cao * cao; reflectedLight.indirectDiffuse *= mix(0.7, 1.0, cao); }');
   };
   m.customProgramCacheKey = () => 'wmp-proc-' + key + (hq ? '-hq' : '');
   m.userData.U = U;

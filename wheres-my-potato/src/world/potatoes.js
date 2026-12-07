@@ -13,10 +13,10 @@ import { GLSL_NOISE, hash32, clamp, TAU } from '../core/util.js';
 // =====================================================================================
 
 export const VARIETIES = [
-  { id: 'bintje', name: { fr: 'Bintje', en: 'Bintje' }, col: [0.93, 0.72, 0.33], price: 1, weight: 72 },
-  { id: 'charlotte', name: { fr: 'Charlotte', en: 'Charlotte' }, col: [0.98, 0.81, 0.45], price: 1.4, weight: 28 },
+  { id: 'bintje', name: { fr: 'Bintje', en: 'Bintje' }, col: [0.82, 0.65, 0.42], price: 1, weight: 72 },
+  { id: 'charlotte', name: { fr: 'Charlotte', en: 'Charlotte' }, col: [0.88, 0.72, 0.49], price: 1.4, weight: 28 },
   { id: 'rosabelle', name: { fr: 'Rosabelle', en: 'Rosabelle' }, col: [0.66, 0.32, 0.26], price: 2, weight: 0 },
-  { id: 'russet', name: { fr: 'Russet', en: 'Russet' }, col: [0.68, 0.52, 0.34], price: 1.6, weight: 0 },
+  { id: 'russet', name: { fr: 'Russet', en: 'Russet' }, col: [0.62, 0.46, 0.31], price: 1.6, weight: 0 },
   { id: 'vitelotte', name: { fr: 'Vitelotte violette', en: 'Purple Vitelotte' }, col: [0.36, 0.17, 0.42], price: 25, weight: 0 },
   { id: 'doree', name: { fr: 'Dorée de Bouchard', en: 'Bouchard Gold' }, col: [1.0, 0.74, 0.16], price: 60, weight: 0.12 },
 ];
@@ -82,6 +82,21 @@ const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vect
 const sph = (t, p) => new THREE.Vector3(Math.sin(p) * Math.cos(t), Math.cos(p), Math.sin(p) * Math.sin(t));
 export const potatoUniforms = { uTime: { value: 0 }, uVarCols: { value: VCOLS }, uWet: { value: 0 } };
 
+const BUMP_SKIN = /* glsl */`
+// skin relief: tiny bumps, shallow eyes and lenticels perturb the shading normal (bump from
+// screen-space derivatives: no tangents, no textures, ~3 noise taps)
+{
+  vec3 bn = normalize(vDir);
+  float bh = wmpNoise(bn * 22.0 + vMisc.x) * 0.55 + wmpNoise(bn * 47.0 - vMisc.x) * 0.3
+           - smoothstep(0.7, 0.92, wmpNoise(bn * 9.0 + vMisc.x * 3.1)) * 1.6;
+  bh *= 0.0045;
+  vec3 bp = -vViewPosition; vec3 bsx = dFdx(bp), bsy = dFdy(bp);
+  vec2 bdh = vec2(dFdx(bh), dFdy(bh));
+  vec3 bR1 = cross(bsy, normal), bR2 = cross(normal, bsx);
+  float bdet = dot(bsx, bR1) * faceDirection;
+  vec3 bgrad = sign(bdet) * (bdh.x * bR1 + bdh.y * bR2);
+  normal = normalize(abs(bdet) * normal - bgrad);
+}`;
 export function makePotatoMaterial(opts = {}) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0.0, color: 0xffffff });
   m.onBeforeCompile = sh => {
@@ -196,7 +211,11 @@ ${GLSL_NOISE}`)
 }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = mix(0.72, 0.5, smoothstep(0.3, 0.8, wmpNoise(normalize(vDir)*6.0+vMisc.x))) - uWet*0.35;
-if (mod(vMisc.y, 8.0) > 4.5) roughnessFactor = 0.32;`);
+if (mod(vMisc.y, 8.0) > 4.5) roughnessFactor = 0.32;`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+#ifndef WMP_CHEAP
+${BUMP_SKIN}
+#endif`);
   };
   m.customProgramCacheKey = () => 'wmp-potato' + (opts.key || '');
   return m;

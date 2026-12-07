@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PotatoDB, PotatoField } from './potatoes.js';
 import { PotatoCarpet } from './proc.js';
+import { ATMOS } from '../gfx/atmos.js';
 import { digMap, DIG } from './dig.js';
 import { rng, fbm2, clamp, smooth, TAU, easeOutBack, hash32 } from '../core/util.js';
 
@@ -71,6 +72,8 @@ export class FieldWorld {
           hor = mix(hor, vec3(0.98,0.78,0.52), uDay*0.35);
           vec3 c = mix(hor, zen, pow(clamp(y,0.0,1.0), 0.55));
           c = mix(c, gnd, smoothstep(0.0, -0.08, y));
+          // thick bright haze band at the horizon (where the fog colour takes over)
+          c = mix(c, hor * 1.05 + vec3(0.04,0.03,0.02) * uDay, (1.0 - smoothstep(0.0, 0.12, abs(y))) * 0.55);
           float sd = max(dot(d, uSun), 0.0);
           c += vec3(1.0,0.78,0.48) * pow(sd, 6.0) * 0.45 + vec3(1.0,0.9,0.7) * pow(sd, 900.0) * 18.0;
           // drifting clouds on a flat layer
@@ -79,6 +82,7 @@ export class FieldWorld {
             float cl = smoothstep(0.52, 0.78, fbm(uv*1.3));
             vec3 cc = mix(vec3(1.0,0.97,0.92), vec3(0.62,0.64,0.7), smoothstep(0.6,0.95,fbm(uv*1.3+0.4)));
             cc += vec3(1.0,0.8,0.5) * pow(sd, 8.0) * 0.6;
+            cc *= mix(vec3(0.13,0.14,0.21), vec3(1.0), uDay); cc = mix(cc, cc * vec3(1.05,0.66,0.48), uDusk * 0.75); // moonlit grey at night, pink-orange at dusk
             c = mix(c, cc, cl * smoothstep(0.02, 0.25, y) * 0.92);
           }
           // stars + moon at night
@@ -134,6 +138,13 @@ export class FieldWorld {
     const night = 1 - day;
     this.moon.intensity = night * 0.6;
     this.night = night; this.dusk = dusk;
+    // atmosphere: sun direction + forward-scatter colour (gold → orange at dusk → faint blue moonlight)
+    const A = ATMOS; A.sun.value.x = this.sunDir.x; A.sun.value.y = this.sunDir.y; A.sun.value.z = this.sunDir.z;
+    const sc = new THREE.Color(1.0, 0.78, 0.5).lerp(new THREE.Color(1.0, 0.5, 0.22), dusk).multiplyScalar(day * 0.75 + dusk * 0.6).lerp(new THREE.Color(0.18, 0.24, 0.42), night * 0.7);
+    A.sunCol.value.x = sc.r; A.sunCol.value.y = sc.g; A.sunCol.value.z = sc.b;
+    const sk = new THREE.Color(0.5, 0.66, 0.95).lerp(new THREE.Color(0.85, 0.6, 0.45), dusk * 0.7);
+    A.sky.value.x = sk.r; A.sky.value.y = sk.g; A.sky.value.z = sk.b;
+    A.p.value.x = day; A.p.value.y = dusk;
   }
   followSun(p) { // shadow frustum follows the player, snapped to texels to avoid shimmering
     const s = 56 / this.q.shadowMap; const x = Math.round(p.x / s) * s, z = Math.round(p.z / s) * s;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ATMOS } from './gfx/atmos.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -61,7 +62,7 @@ class Game {
     // no MSAA on the canvas: the scene is drawn into the composer's targets, which carry the MSAA
     // (a multisampled canvas only cost memory and bandwidth here, without smoothing anything)
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
-    r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.12;
+    r.outputColorSpace = THREE.SRGBColorSpace; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.04;
     r.shadowMap.enabled = q.shadows; r.shadowMap.type = q.shadowSoft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     setAniso(r);
     this.scene = new THREE.Scene();

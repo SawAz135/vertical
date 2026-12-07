@@ -5,7 +5,7 @@ import * as THREE from 'three';
 export const GradeShader = {
   uniforms: {
     tDiffuse: { value: null }, uTime: { value: 0 },
-    uSat: { value: 1.18 }, uVib: { value: 0.35 }, uContrast: { value: 1.08 }, uVignette: { value: 0.32 }, uGrain: { value: 0.025 },
+    uSat: { value: 1.04 }, uVib: { value: 0.18 }, uContrast: { value: 1.1 }, uVignette: { value: 0.32 }, uGrain: { value: 0.025 },
     uSharp: { value: 0.4 }, uTexel: { value: new THREE.Vector2(1 / 1920, 1 / 1080) },
     uWarm: { value: new THREE.Vector3(1.04, 1.0, 0.94) }, uCool: { value: new THREE.Vector3(0.94, 0.98, 1.06) }, uLift: { value: 0.012 },
   },
